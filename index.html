@@ -1182,6 +1182,32 @@ async function copyText(t){
   try{ await navigator.clipboard.writeText(t); return true; }catch(e){}
   try{ const a=document.createElement('textarea'); a.value=t; a.style.cssText='position:fixed;opacity:0;top:0;left:0'; document.body.appendChild(a); a.focus(); a.select(); const ok=document.execCommand('copy'); a.remove(); return ok; }catch(e){ return false; }
 }
+
+/* ---------- অ্যাপ আপডেট (Mumin App Store) ---------- */
+const STORE_API="https://muminappstore.muminalmujahid21.workers.dev/api/apps", STORE_URL="https://muminalmujahid1.github.io/Mumin-App-Store/";
+function verCmp(a,b){ const x=String(a).split('.').map(n=>parseInt(n)||0), y=String(b).split('.').map(n=>parseInt(n)||0); for(let i=0;i<Math.max(x.length,y.length);i++){ const d=(x[i]||0)-(y[i]||0); if(d) return d>0?1:-1; } return 0; }
+async function checkUpdate(){
+  try{
+    NA=window.DavetNative||NA; if(!NA||!NA.getVersion) return;           // শুধু Android অ্যাপে
+    const cur=NA.getVersion()||'1.0.0';
+    const r=await fetch(STORE_API,{cache:'no-store'}); if(!r.ok) return;
+    const d=await r.json(); const app=(d.apps||[]).find(a=>/davet/i.test(a.name||'')); if(!app||!app.version) return;
+    if(verCmp(app.version,cur)<=0) return;
+    let skip=''; try{ skip=localStorage.getItem('mm_upd_skip')||''; }catch(e){}
+    if(skip===String(app.version)) return;
+    showUpdateBar(app.version);
+  }catch(e){}
+}
+function showUpdateBar(v){
+  if(document.getElementById('updbar')) return;
+  const b=document.createElement('div'); b.id='updbar';
+  b.style.cssText='position:fixed;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));z-index:300;background:#1c1b29;color:#fff;border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:14px';
+  b.innerHTML='<div style="flex:1;line-height:1.4"><b>নতুন আপডেট এসেছে</b><br><span style="opacity:.75">DavetChat '+esc(String(v))+'</span></div><button id="updgo" style="background:linear-gradient(135deg,#6b4cf6,#14b8a6);color:#fff;border-radius:12px;padding:9px 14px;font-weight:700">আপডেট করুন</button><button id="updx" style="color:#fff;opacity:.7;padding:6px 8px;font-size:18px">✕</button>';
+  document.body.appendChild(b);
+  $('updgo').onclick=()=>{ try{ if(NA&&NA.openUrl) NA.openUrl(STORE_URL); else window.open(STORE_URL,'_blank'); }catch(e){} b.remove(); };
+  $('updx').onclick=()=>{ try{ localStorage.setItem('mm_upd_skip',String(v)); }catch(e){} b.remove(); };
+}
+setTimeout(checkUpdate,6000); setInterval(checkUpdate,6*3600*1000);
 function openExternal(u){ try{ if(inApp()) location.href=u; else window.open(u,'_blank','noopener'); }catch(e){} }
 async function shareLink(title,text,url){
   const full=text+'\n'+url;

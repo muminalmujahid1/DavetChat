@@ -1115,8 +1115,14 @@ async function startChatWith(p,fromSheet){
 async function ensureChat(){
   if(knownChats.has(cur.id)||isG(cur)) return;
   const o=other(cur);
-  await setDoc(doc(db,'chats',cur.id),{participants:cur.participants,names:{[me.phone]:me.name,[o.phone]:o.name}},{merge:true});
-  knownChats.add(cur.id);
+  await mkChat(cur.id,cur.participants,{[me.phone]:me.name,[o.phone]:o.name});
+}
+/* চ্যাট না থাকলে তবেই বানায়; থাকলে participants-এ হাত দেয় না (Rules: participants বদলানো যাবে না) */
+async function mkChat(id,participants,names){
+  let exists=false;
+  try{ exists=(await getDoc(doc(db,'chats',id))).exists(); }catch(e){ exists=false; }   // না থাকলে read-ও 'denied' দেয়
+  if(!exists) await setDoc(doc(db,'chats',id),{participants,names});
+  knownChats.add(id);
 }
 
 /* ---------------- সেটিংস ---------------- */
@@ -1255,7 +1261,19 @@ function closeChat(){
   unsubMsgs&&unsubMsgs(); unsubPeer&&unsubPeer(); unsubMsgs=unsubPeer=null; cur=null; peer=null;
   stopAllAudio(); $('app').classList.remove('open'); $('chat').classList.add('hidden'); $('welcome').classList.remove('hidden'); renderList();
 }
-addEventListener('popstate',()=>{ if(skipPop){ skipPop=false; return; } if(!$('settings').classList.contains('hidden')){ $('settings').classList.add('hidden'); return; } if(!$('viewer').classList.contains('hidden')){ closeViewer(true); return; } if(cur) closeChat(); });
+/* Android Back: ধাপে ধাপে পিছনে — ওভারলে/সেটিংস/চ্যাট → চ্যাট লিস্ট → (তারপর অ্যাপ ব্যাকগ্রাউন্ডে) */
+window.__davetBack = function(){
+  try{
+    if(call) return true;                                           // কল চলাকালীন Back কিছু করবে না
+    if(!$('ov').classList.contains('hidden')){ closeSheet(); return true; }
+    if(!$('viewer').classList.contains('hidden')){ closeViewer(); return true; }
+    if(!$('settings').classList.contains('hidden')){ if(history.state&&history.state.settings) history.back(); else $('settings').classList.add('hidden'); return true; }
+    if(cur){ if(history.state&&history.state.chat){ history.back(); } else closeChat(); return true; }
+    if(tab!=='chats'){ setTab('chats'); return true; }
+    return false;                                                   // কিছু খোলা নেই → অ্যাপ ব্যাকগ্রাউন্ডে যাক
+  }catch(e){ return false; }
+};
+addEventListener('popstate',()=>{ if(skipPop){ skipPop=false; return; } if(!$('ov').classList.contains('hidden')){ closeSheet(); return; } if(!$('settings').classList.contains('hidden')){ $('settings').classList.add('hidden'); return; } if(!$('viewer').classList.contains('hidden')){ closeViewer(true); return; } if(cur) closeChat(); });
 $('back').onclick=()=>{ if(history.state?.chat) history.back(); else closeChat(); };
 
 let markBusy=false;
@@ -1390,17 +1408,22 @@ $('rpx').onclick=cancelReply; $('edx').onclick=cancelEdit;
 /* ---------------- পাঠানো ---------------- */
 async function sendMessage(payload){
   if(!canWrite()) return; const o=other(cur), cid=cur.id;
+  let step='chat';
   try{
     await ensureChat();
+    step='msg';
     const m={from:me.phone,ts:ts_(),...payload};
     if(replyTo) m.replyTo={id:replyTo.id,from:replyTo.from,text:msgText(replyTo).slice(0,90)};
     cancelReply();
     const type=payload.type||'text'; const un={}; others(cur).forEach(p=>{ un['unread.'+p]=increment(1); });
     await addDoc(collection(db,'chats',cur.id,'messages'),m);
-    await updateDoc(doc(db,'chats',cur.id),{last:type==='text'?payload.text.slice(0,120):'',lastType:type,lastTs:m.ts,lastFrom:me.phone,...un,[`typing.${me.phone}`]:0});
+    step='meta';
+    const meta={last:type==='text'?payload.text.slice(0,120):'',lastType:type,lastTs:m.ts,lastFrom:me.phone};
+    try{ await updateDoc(doc(db,'chats',cur.id),{...meta,...un,[`typing.${me.phone}`]:0}); }
+    catch(e1){ console.warn('meta-full',e1); await updateDoc(doc(db,'chats',cur.id),meta); }   // unread/typing ছাড়া আবার চেষ্টা
     pushApi('/msg',cid,'chatId');
     return true;
-  }catch(e){ console.warn(e); toast(e.code==='permission-denied'?'Firestore Rules সেট করা হয়নি':'মেসেজ পাঠানো যায়নি — ইন্টারনেট চেক করুন'); return false; }
+  }catch(e){ console.warn('send',step,e); toast((e.code==='permission-denied'?'অনুমতি নেই':'মেসেজ পাঠানো যায়নি')+' ['+step+': '+(e.code||'error')+']'); return false; }
 }
 async function sendText(){
   const t=$('inp').value.trim(); if(!t||!cur) return;
@@ -1855,12 +1878,15 @@ async function acceptCall(){
 
 /* ---------- কল শেষ ---------- */
 async function logCall(ctx,result,dur){
+  let step='';
   try{
-    await setDoc(doc(db,'chats',ctx.chatId),{participants:ctx.participants,names:ctx.names},{merge:true}); knownChats.add(ctx.chatId);
+    step='chat'; if(!knownChats.has(ctx.chatId)) await mkChat(ctx.chatId,ctx.participants,ctx.names);
+    step='msg';
     const m={from:me.phone,ts:ts_(),type:'call',callType:ctx.type,result,dur:dur||0};
     await addDoc(collection(db,'chats',ctx.chatId,'messages'),m);
+    step='meta';
     await updateDoc(doc(db,'chats',ctx.chatId),{last:'',lastType:'call',lastTs:m.ts,lastFrom:me.phone,[`unread.${ctx.peerPhone}`]:increment(result==='ended'||result==='declined'||result==='busy'?0:1)});
-  }catch(e){ console.warn(e); try{ toast(e&&e.code==='permission-denied'?'কল হিস্ট্রি সেভ হয়নি: Firestore Rules চেক করুন':'কল হিস্ট্রি সেভ হয়নি ('+((e&&e.code)||'error')+')'); }catch(_){} }
+  }catch(e){ console.warn('logCall',step,e); try{ toast('কল হিস্ট্রি সেভ হয়নি ['+step+': '+((e&&e.code)||'error')+']'); }catch(_){} }
 }
 function finish(ctx){
   if(ctx.ended) return; ctx.ended=true; nativeCall(false);

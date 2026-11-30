@@ -923,6 +923,14 @@ async function checkVerified(user){
 function clearRecaptcha(){
   try{ if(recaptchaVerifier){ recaptchaVerifier.clear(); } }catch(e){}
   recaptchaVerifier=null;
+  // Firebase reCAPTCHA may keep an old widget marker in a reused WebView node.
+  // Replace the host element so every attempt gets a completely fresh container.
+  const old=$('recaptcha-container');
+  if(old && old.parentNode){
+    const fresh=document.createElement('div');
+    fresh.id='recaptcha-container';
+    old.replaceWith(fresh);
+  }
 }
 function hideVerify(){
   confirmationResult=null; clearRecaptcha();
@@ -953,8 +961,11 @@ function showVerify(user,phone){
     st(V('নিরাপত্তা যাচাই হচ্ছে, অপেক্ষা করুন…','Checking security, please wait…','جارٍ التحقق الأمني، يرجى الانتظار…'));
     try{
       clearRecaptcha();
-      recaptchaVerifier=new RecaptchaVerifier(auth,'recaptcha-container',{size:'invisible',callback:()=>{}});
-      await recaptchaVerifier.render();
+      const captchaHost=$('recaptcha-container');
+      if(!captchaHost) throw new Error('recaptcha-container-missing');
+      recaptchaVerifier=new RecaptchaVerifier(auth,captchaHost,{size:'invisible'});
+      // Do not call render() manually: linkWithPhoneNumber invokes the verifier
+      // itself. A single render path avoids duplicate rendering in Android WebViews.
       confirmationResult=await linkWithPhoneNumber(auth.currentUser,toE164(phone),recaptchaVerifier);
       $('votpbox').classList.remove('hidden'); $('votp').focus();
       st(V('আপনার নম্বরে SMS কোড পাঠানো হয়েছে। SMS থেকে ৬ সংখ্যার কোড লিখুন।','An SMS code was sent to your number. Enter the 6-digit code.','تم إرسال رمز SMS إلى رقمك. أدخل الرمز المكون من 6 أرقام.'));
@@ -967,7 +978,8 @@ function showVerify(user,phone){
         'auth/captcha-check-failed':'নিরাপত্তা যাচাই ব্যর্থ হয়েছে। পেজ রিফ্রেশ করে আবার চেষ্টা করুন।',
         'auth/operation-not-allowed':'Firebase Console-এ Phone provider চালু করা হয়নি।',
         'auth/credential-already-in-use':'এই নম্বরটি অন্য DavetChat অ্যাকাউন্টে যুক্ত আছে। সহায়তা প্রয়োজন।',
-        'auth/phone-number-already-exists':'এই নম্বরটি অন্য অ্যাকাউন্টে যুক্ত আছে। সহায়তা প্রয়োজন.'
+        'auth/phone-number-already-exists':'এই নম্বরটি অন্য অ্যাকাউন্টে যুক্ত আছে। সহায়তা প্রয়োজন.',
+        'recaptcha-container-missing':'নিরাপত্তা যাচাইয়ের জায়গা তৈরি হয়নি। অ্যাপটি বন্ধ করে আবার খুলুন।'
       };
       st(messages[e.code]||('SMS পাঠানো যায়নি: '+(e.code||e.message)));
       clearRecaptcha();

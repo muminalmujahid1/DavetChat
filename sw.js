@@ -1,4 +1,4 @@
-const CACHE = 'davetchat-v7';
+const CACHE = 'davetchat-v8';
 const LIB = 'davetchat-lib-v1'; // Firebase লাইব্রেরি ও ফন্ট (ঠিকানা না বদলালে একই থাকে)
 const SHELL = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'badge-96.png'];
 const SDK = ['app', 'auth', 'firestore'].map(n => 'https://www.gstatic.com/firebasejs/10.12.2/firebase-' + n + '.js');
@@ -32,12 +32,19 @@ self.addEventListener('fetch', e => {
   }
   if (u.origin !== location.origin) return; // Firebase/TURN সরাসরি নেটওয়ার্কে
 
-  // ফোনের কপি সাথে সাথে দেখাও, পেছনে নতুন সংস্করণ এনে রাখো (পরেরবার খুললে দেখা যাবে)
+  // মূল পাতা: আগে নেট থেকে নতুনটা; ৩ সেকেন্ডে না পেলে বা নেট না থাকলে ফোনের কপি। বাকি ফাইল: আগে ফোনের কপি
   const root = new URL('./', self.registration.scope).pathname;
   const isHome = r.mode === 'navigate' && (u.pathname === root || u.pathname === root + 'index.html');
   const key = isHome ? './' : r.url;
   const fresh = update(CACHE, key, r.url, { cache: 'no-cache' });
   e.waitUntil(fresh.catch(() => {}));
+  if (isHome) {
+    const saved = () => caches.open(CACHE).then(c => c.match(key));
+    const slow = new Promise(done => setTimeout(done, 3000)).then(saved).then(m => m || fresh);
+    e.respondWith(Promise.race([fresh.then(async res => res.ok ? res : (await saved()) || res), slow])
+      .catch(async () => (await saved()) || Response.error()));
+    return;
+  }
   e.respondWith(caches.open(CACHE).then(c => c.match(key)).then(m => m || fresh.catch(async () => {
     const home = r.mode === 'navigate' && await caches.match('./');
     return home || Response.error();

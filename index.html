@@ -697,7 +697,7 @@ h1,h2,h3,b,.btn,.chead .who b,#settings .sh h2,.top h2,#callui h2,#callui .cbox 
    DavetChat — PWA চ্যাট অ্যাপ
    ============================================================ */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, RecaptchaVerifier, linkWithPhoneNumber } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, updateDoc, addDoc, collection, query, where, orderBy, limit, onSnapshot, getDocs, arrayUnion, arrayRemove, increment, deleteField, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const FIREBASE_CONFIG = {
@@ -908,115 +908,10 @@ const handleUser = async user=>{
   startSession();
 };
 
-/* ===== Firebase Phone Authentication: SMS OTP ===== */
-const V=(b,e,a)=>window.LANG==='bn'?b:window.LANG==='ar'?a:e;
-let confirmationResult=null, recaptchaVerifier=null, verBusy=false, verifyUser=null, verifyPhone=null;
-const toE164 = phone => '+88' + (phone.startsWith('0') ? phone : '0'+phone);
-async function checkVerified(user){
-  try{
-    await user.reload();
-    const result=await user.getIdTokenResult(true);
-    const claim=result.claims.phone_number;
-    return typeof claim==='string' && claim===toE164(user.email.split('@')[0]);
-  }catch(e){ console.warn('phone verification check',e); return false; }
-}
-function clearRecaptcha(){
-  try{ if(recaptchaVerifier){ recaptchaVerifier.clear(); } }catch(e){}
-  recaptchaVerifier=null;
-  // Firebase reCAPTCHA may keep an old widget marker in a reused WebView node.
-  // Replace the host element so every attempt gets a completely fresh container.
-  const old=$('recaptcha-container');
-  if(old && old.parentNode){
-    const fresh=document.createElement('div');
-    fresh.id='recaptcha-container';
-    old.replaceWith(fresh);
-  }
-}
-function hideVerify(){
-  confirmationResult=null; clearRecaptcha();
-  const el=$('verify'); el.classList.add('hidden'); el.innerHTML='';
-}
-function showVerify(user,phone){
-  verifyUser=user; verifyPhone=phone;
-  $('splash').classList.add('hidden'); $('auth').classList.add('hidden'); $('app').classList.add('hidden');
-  const el=$('verify'); el.classList.remove('hidden');
-  el.innerHTML=`<div class="vbox"><div class="vic">${ic('lock')}</div>
-    <h2>${V('মোবাইল নম্বর যাচাই করুন','Verify your phone number','تحقق من رقم هاتفك')}</h2>
-    <p>${V('DavetChat ব্যবহার চালু রাখতে আপনার নিজের মোবাইল নম্বরটি SMS কোড দিয়ে যাচাই করুন।','Verify your own mobile number by SMS to continue using DavetChat.','تحقق من رقم هاتفك عبر رسالة SMS لمتابعة استخدام DavetChat.')}</p>
-    <div class="vph">${esc(phone)}</div>
-    <button class="btn" id="vsend">${V('SMS কোড পাঠান','Send SMS code','إرسال رمز SMS')}</button>
-    <div id="votpbox" class="hidden" style="margin-top:16px">
-      <div class="fld"><label>${V('৬ সংখ্যার OTP কোড','6-digit OTP code','رمز OTP المكون من 6 أرقام')}</label><div class="in"><span>${ic('lock')}</span><input id="votp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456"></div></div>
-      <button class="btn" id="vconfirm">${V('Verify করুন','Verify','تحقق')}</button>
-      <button class="vlogout" id="vresend" type="button">${V('আবার কোড পাঠান','Resend code','إعادة إرسال الرمز')}</button>
-    </div>
-    <div id="recaptcha-container"></div>
-    <div class="vst" id="vst"></div>
-    <button class="vlogout" id="vout">${V('লগআউট','Log out','تسجيل الخروج')}</button></div>`;
-  const st=t=>{ const x=$('vst'); if(x) x.textContent=t; };
-  async function sendOtp(){
-    if(verBusy) return;
-    if(!auth.currentUser) return st(V('আপনার সেশন শেষ। আবার লগইন করুন।','Your session ended. Please log in again.','انتهت جلستك. يرجى تسجيل الدخول مجددًا.'));
-    verBusy=true; $('vsend').disabled=true; if($('vresend')) $('vresend').disabled=true;
-    st(V('নিরাপত্তা যাচাই হচ্ছে, অপেক্ষা করুন…','Checking security, please wait…','جارٍ التحقق الأمني، يرجى الانتظار…'));
-    try{
-      clearRecaptcha();
-      const captchaHost=$('recaptcha-container');
-      if(!captchaHost) throw new Error('recaptcha-container-missing');
-      recaptchaVerifier=new RecaptchaVerifier(auth,captchaHost,{size:'invisible'});
-      // Do not call render() manually: linkWithPhoneNumber invokes the verifier
-      // itself. A single render path avoids duplicate rendering in Android WebViews.
-      confirmationResult=await linkWithPhoneNumber(auth.currentUser,toE164(phone),recaptchaVerifier);
-      $('votpbox').classList.remove('hidden'); $('votp').focus();
-      st(V('আপনার নম্বরে SMS কোড পাঠানো হয়েছে। SMS থেকে ৬ সংখ্যার কোড লিখুন।','An SMS code was sent to your number. Enter the 6-digit code.','تم إرسال رمز SMS إلى رقمك. أدخل الرمز المكون من 6 أرقام.'));
-    }catch(e){
-      console.warn('SMS send failed',e);
-      const messages={
-        'auth/invalid-phone-number':'মোবাইল নম্বরটি সঠিক নয়।',
-        'auth/too-many-requests':'অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।',
-        'auth/quota-exceeded':'SMS পাঠানোর সীমা শেষ হয়েছে। পরে আবার চেষ্টা করুন।',
-        'auth/captcha-check-failed':'নিরাপত্তা যাচাই ব্যর্থ হয়েছে। পেজ রিফ্রেশ করে আবার চেষ্টা করুন।',
-        'auth/operation-not-allowed':'Firebase Console-এ Phone provider চালু করা হয়নি।',
-        'auth/credential-already-in-use':'এই নম্বরটি অন্য DavetChat অ্যাকাউন্টে যুক্ত আছে। সহায়তা প্রয়োজন।',
-        'auth/phone-number-already-exists':'এই নম্বরটি অন্য অ্যাকাউন্টে যুক্ত আছে। সহায়তা প্রয়োজন.',
-        'recaptcha-container-missing':'নিরাপত্তা যাচাইয়ের জায়গা তৈরি হয়নি। অ্যাপটি বন্ধ করে আবার খুলুন।'
-      };
-      st(messages[e.code]||('SMS পাঠানো যায়নি: '+(e.code||e.message)));
-      clearRecaptcha();
-    }
-    verBusy=false; if($('vsend')) $('vsend').disabled=false; if($('vresend')) $('vresend').disabled=false;
-  }
-  async function confirmOtp(){
-    if(verBusy) return;
-    const code=($('votp')?.value||'').replace(/\D/g,'');
-    if(!/^\d{6}$/.test(code)) return st(V('৬ সংখ্যার সঠিক কোড লিখুন।','Enter the correct 6-digit code.','أدخل الرمز الصحيح المكون من 6 أرقام.'));
-    if(!confirmationResult) return st(V('আগে SMS কোড পাঠান।','Send the SMS code first.','أرسل رمز SMS أولاً.'));
-    verBusy=true; $('vconfirm').disabled=true; st(V('কোড যাচাই হচ্ছে…','Verifying code…','جارٍ التحقق من الرمز…'));
-    try{
-      const result=await confirmationResult.confirm(code);
-      await result.user.reload();
-      const token=await result.user.getIdTokenResult(true);
-      if(token.claims.phone_number!==toE164(phone)) throw new Error('phone-claim-mismatch');
-      hideVerify(); toast(V('মোবাইল নম্বর যাচাই সম্পন্ন ✅','Phone number verified ✅','تم التحقق من رقم الهاتف ✅'));
-      await handleUser(result.user);
-    }catch(e){
-      console.warn('OTP verify failed',e);
-      const messages={'auth/invalid-verification-code':'OTP কোডটি ভুল। আবার পরীক্ষা করুন।','auth/code-expired':'কোডের মেয়াদ শেষ। নতুন কোড পাঠান।','phone-claim-mismatch':'নম্বর যাচাই নিশ্চিত করা যায়নি। আবার চেষ্টা করুন।'};
-      st(messages[e.message]||messages[e.code]||('যাচাই করা যায়নি: '+(e.code||e.message)));
-    }
-    verBusy=false; if($('vconfirm')) $('vconfirm').disabled=false;
-  }
-  $('vsend').onclick=sendOtp;
-  $('vresend').onclick=sendOtp;
-  $('vconfirm').onclick=confirmOtp;
-  $('votp').addEventListener('keydown',e=>{if(e.key==='Enter') confirmOtp();});
-  $('vout').onclick=async()=>{ hideVerify(); try{ await signOut(auth); }catch(e){} };
-}
-onAuthStateChanged(auth, async user=>{
-  if(!user){ hideVerify(); return handleUser(null); }
-  const phone=user.email.split('@')[0];
-  if(await checkVerified(user)){ hideVerify(); return handleUser(user); }
-  showVerify(user,phone);
+// Temporary launch mode: allow existing phone-alias/password accounts to use DavetChat.
+// SMS OTP is paused until the independent verification service is ready.
+onAuthStateChanged(auth, user=>{
+  handleUser(user);
 });
 
 function teardown(){

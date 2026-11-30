@@ -122,6 +122,7 @@ a{color:inherit}
 .meta .tm{opacity:.8}
 .b.th .meta{color:var(--sub)}
 .tk{display:inline-flex;color:var(--sub)}
+.tk.wait{width:17px;height:13px}
 .b.me .tk{color:rgba(255,255,255,.72)}
 .tkv{width:17px;height:13px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .tk.rd,.b.me .tk.rd{color:#4dd0ff}
@@ -1258,7 +1259,7 @@ function refreshSettings(){
       ${inst?`<button class="mi" id="setins"><span>${ic('install')}</span><div class="tx">অ্যাপ ইনস্টল করুন<small>ফোনের হোম স্ক্রিনে যোগ করুন</small></div>${ic('chev')}</button>`:''}
     </div>
     <div class="sec"><button class="mi dg" id="setout"><span>${ic('logout')}</span><div class="tx">লগআউট</div></button></div>
-    <p class="ver">DavetChat</p></div>`;
+    <p class="ver">DavetChat · v2.1</p></div>`;
   $('setback').onclick=()=>closeSettings();
   $('setedit').onclick=profileSheet; $('setqr').onclick=qrSheet;
   $('setshp').onclick=()=>shareLink('DavetChat',`${me.name} — DavetChat-এ আমাকে যোগ করুন:`,profileLink());
@@ -1463,9 +1464,16 @@ function renderHead(){
 setInterval(()=>{ if(me){ renderHead(); if(cur) renderMsgs(true); renderList(); } },3000);
 
 /* ---------------- মেসেজ রেন্ডার ---------------- */
+const CLOCK_WAIT=5000, pendingSince=new Map();
+['online','offline'].forEach(ev=>addEventListener(ev,()=>{ if(cur) renderMsgs(true); }));
 function tickHtml(m){
   if(m.from!==me.phone) return '';
-  if(m.pending) return '<span class="tk">🕓</span>';
+  if(m.pending){
+    /* ঘড়ি শুধু নেটের সমস্যায়: অফলাইন হলে সাথে সাথে, নইলে CLOCK_WAIT পার হলে। তার আগে কোনো চিহ্ন নয় (সার্ভারে না পৌঁছানো পর্যন্ত টিকও নয়) */
+    if(!pendingSince.has(m.id)){ pendingSince.set(m.id,Date.now()); setTimeout(()=>{ if(cur) renderMsgs(true); },CLOCK_WAIT+50); }
+    if(navigator.onLine!==false && Date.now()-pendingSince.get(m.id)<CLOCK_WAIT) return '<span class="tk wait"></span>';
+    return '<span class="tk">🕓</span>';
+  }
   const rd=seenBy(cur,'readAt',m.ts), dl=seenBy(cur,'deliveredAt',m.ts);
   return `<span class="tk${rd?' rd':''}">${tickSvg(dl||rd?2:1)}</span>`;
 }

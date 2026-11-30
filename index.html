@@ -480,21 +480,26 @@ h1,h2,h3,b,.btn,.chead .who b,#settings .sh h2,.top h2,#callui h2,#callui .cbox 
 .b>.txt:not(.call){display:inline}
 .meta{font-size:11px;line-height:16px;margin:8px -2px -1px 10px;position:relative;top:2px}
 .day{font-size:12px;font-weight:500;padding:4px 12px;border-radius:9px}
-/* ভয়েস মেসেজ: না শোনা = সবুজ, শোনা = নীল */
-.aud{min-width:245px}
+/* ভয়েস মেসেজ: নিজের কাছে আসা — না শোনা সবুজ, শোনা ধূসর + নীল মাইক; নিজের পাঠানো — সে শুনলে আকাশি */
+.aud{min-width:250px}
 .aud+.meta{margin-top:-10px;top:3px}
 .aud .hm{display:flex;flex:none}
-.aud .hm svg.i{width:18px;height:18px}
+.aud .hm svg.i{width:20px;height:20px;stroke-width:2.4}
+.aud .bar,.b.me .aud .bar{height:26px;display:flex;align-items:center;gap:2px;background:none;border-radius:0;--w:#8b8aa0}
+.aud .bar i,.b.me .aud .bar i{position:static;flex:1;width:auto;min-width:2px;border-radius:2px;background:var(--w)}
 .b.th .aud.unheard .pb{background:#12a150}
-.b.th .aud.unheard .hm{color:#12a150}
-.b.th .aud.unheard .bar{background:rgba(18,161,80,.35)}
-.b.th .aud.unheard .bar i{background:#12a150}
-.b.th .aud.heard .pb{background:#1d9bf0}
+.b.th .aud.unheard .hm{color:#16b65c}
+.b.th .aud.unheard .bar{--w:#16b65c}
+.b.th .aud.heard .pb{background:#6f6d85}
 .b.th .aud.heard .hm{color:#1d9bf0}
-.b.th .aud.heard .bar i{background:#1d9bf0}
-.b.me .aud.unheard .hm{color:rgba(255,255,255,.6)}
+.b.th .aud.heard .bar{--w:#77758c}
+.b.th .aud .bar i.on{background:#1d9bf0}
+.b.me .aud.unheard .bar{--w:rgba(255,255,255,.5)}
+.b.me .aud.unheard .hm{color:rgba(255,255,255,.55)}
+.b.me .aud.heard .bar{--w:#4dd0ff}
 .b.me .aud.heard .hm{color:#4dd0ff}
 .b.me .aud.heard .pb{background:#4dd0ff;color:#1c1470}
+.b.me .aud .bar i.on{background:#fff}
 </style>
 </head>
 <body>
@@ -1259,7 +1264,7 @@ function refreshSettings(){
       ${inst?`<button class="mi" id="setins"><span>${ic('install')}</span><div class="tx">অ্যাপ ইনস্টল করুন<small>ফোনের হোম স্ক্রিনে যোগ করুন</small></div>${ic('chev')}</button>`:''}
     </div>
     <div class="sec"><button class="mi dg" id="setout"><span>${ic('logout')}</span><div class="tx">লগআউট</div></button></div>
-    <p class="ver">DavetChat · v2.1</p></div>`;
+    <p class="ver">DavetChat · v2.2</p></div>`;
   $('setback').onclick=()=>closeSettings();
   $('setedit').onclick=profileSheet; $('setqr').onclick=qrSheet;
   $('setshp').onclick=()=>shareLink('DavetChat',`${me.name} — DavetChat-এ আমাকে যোগ করুন:`,profileLink());
@@ -1483,7 +1488,7 @@ function bodyHtml(m){
   if(t==='image') return `<img class="media" loading="lazy" src="${esc(m.url)}" data-view="${m.id}">`;
   if(t==='video') return `<div class="vwrap"><video class="media" preload="metadata" playsinline src="${esc(m.url)}#t=0.1" data-view="${m.id}"></video><div class="pl"><span>${ic('play',true)}</span></div></div>`;
   if(t==='audio'){ const playing=curAud&&curAud.id===m.id&&!curAud.el.paused;
-    return `<div class="aud ${isHeard(m)?'heard':'unheard'}" data-aud="${m.id}"><button class="pb">${ic(playing?'pause':'play',true)}</button><div class="bar"><i></i></div><small>${fmtDur(m.dur||0)}</small><span class="hm">${ic('mic')}</span></div>`; }
+    return `<div class="aud ${isHeard(m)?'heard':'unheard'}" data-aud="${m.id}"><button class="pb">${ic(playing?'pause':'play',true)}</button><div class="bar">${waveHtml(m.id)}</div><small>${fmtDur(m.dur||0)}</small><span class="hm">${ic('mic')}</span></div>`; }
   if(t==='file') return `<a class="file" href="${esc(m.url)}" target="_blank" rel="noopener" download="${esc(m.name||'file')}"><div class="fi">${ic('file')}</div><div class="fn"><b data-ut>${esc(m.name||T('ফাইল'))}</b><small>${fmtSize(m.size||0)} · ডাউনলোড</small></div></a>`;
   if(t==='call'){ const mine=m.from===me.phone, v=m.callType==='video', k=v?'ভিডিও কল':'অডিও কল', r=m.result; let tx, miss=false;
     if(r==='ended') tx=`${k} · ${fmtDur(m.dur||0)}`;
@@ -1620,6 +1625,8 @@ $('emobtn').onclick=()=>$('emo').classList.toggle('hidden');
 
 /* ============ অডিও প্লেয়ার ============ */
 let curAud=null;
+/* ভয়েস বাবলের ঢেউ (সাজানোর জন্য; একই মেসেজে সবসময় একই আকার) */
+function waveHtml(id){ let h=7, o=''; for(let k=0;k<30;k++){ h=(h*31+id.charCodeAt(k%id.length)+k)%997; o+=`<i style="height:${5+h%18}px"></i>`; } return o; }
 /* ভয়েস মেসেজ শোনা হয়েছে কি না: ডাটাবেসে heard.<ফোন>, আর এই ফোনেও মনে রাখা হয় */
 let heardLocal=new Set(); try{ heardLocal=new Set(JSON.parse(localStorage.getItem('mm_heard')||'[]')); }catch(e){}
 function isHeard(m){
@@ -1638,7 +1645,7 @@ function toggleAudio(id){
   const m=msgsAll.find(x=>x.id===id); if(!m||!m.url) return;
   if(curAud&&curAud.id===id){ if(curAud.el.paused) curAud.el.play(); else curAud.el.pause(); refreshAud(); return; }
   stopAllAudio(); const el=new Audio(m.url); curAud={id,el};
-  el.ontimeupdate=()=>{ const i=$('msgs').querySelector(`[data-aud="${id}"] .bar i`); if(i&&el.duration) i.style.width=(el.currentTime/el.duration*100)+'%'; };
+  el.ontimeupdate=()=>{ if(!isFinite(el.duration)&&!(msgsAll.find(x=>x.id===id)||{}).dur) return; const d=isFinite(el.duration)?el.duration:msgsAll.find(x=>x.id===id).dur; const bars=$('msgs').querySelectorAll(`[data-aud="${id}"] .bar i`); bars.forEach((b,k)=>b.classList.toggle('on',k<el.currentTime/d*bars.length)); };
   el.onended=()=>{ if(cur&&msgsAll.some(x=>x.id===id)) markHeard(id); curAud=null; refreshAud(); };
   el.onerror=()=>{ curAud=null; toast('অডিও চালানো যায়নি'); refreshAud(); };
   el.play().catch(()=>{}); refreshAud();

@@ -2,6 +2,10 @@
 <html lang="bn">
 <head>
 <meta charset="UTF-8">
+<script>/* ওয়েবে প্রথমবার এলে পরিচিতি পাতা; অ্যাপ, শেয়ার লিংক ও আগের ওয়েব ইউজার বাদ */
+(function(){try{if(location.search.indexOf('web=1')>-1){localStorage.setItem('mm_web','1');return;}
+if(location.hostname.slice(-9)==='github.io'&&!location.search&&!location.hash&&!window.DavetNative&&!matchMedia('(display-mode: standalone)').matches&&!localStorage.getItem('mm_web'))location.replace('home.html');}catch(e){}})();</script>
+
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="format-detection" content="telephone=no">
 <title>DavetChat</title>
@@ -2015,48 +2019,116 @@ $('authlogo').src=document.querySelector('#splash img').src;
 hydrateIcons(); updSendIcon();
 $('tabin').onclick=()=>setMode('in'); $('tabup').onclick=()=>setMode('up'); $('abtn').onclick=doAuth; $('forgot').onclick=forgotSheet;
 
-/* ---------- ইমেল যাচাই: নতুন অ্যাকাউন্ট, রিসেট, ইমেল যোগ ---------- */
+/* ---------- লগইন: আগে নম্বর, তারপর পাসওয়ার্ড অথবা নতুন অ্যাকাউন্ট ---------- */
 const MAIL_API='https://davetchat-auth.muminalmujaahid.workers.dev/auth/email/';
-const MAIL_ERR={bad:'ঠিক ইমেল দিন',phone:'১১ সংখ্যার সঠিক নম্বর দিন',exists:'এই নম্বরে অ্যাকাউন্ট আগে থেকেই আছে',limit:'এক মিনিট পরে চেষ্টা করুন (দিনে সীমিত)',code:'কোড ভুল বা মেয়াদ শেষ',weak:'পাসওয়ার্ড কমপক্ষে ৬ অক্ষর',login:'আবার লগইন করুন',mail:'মেইল পাঠানো যায়নি',email_off:'ইমেল সেবা এখন বন্ধ'};
-function emailSheet(kind){
-  const link=kind==='link', box=document.createElement('div');
-  box.style.cssText='position:fixed;inset:0;z-index:9999;background:#000a;display:flex;align-items:center;justify-content:center;padding:16px';
-  const f=(id,ph,type)=>`<input id="${id}" type="${type}" placeholder="${ph}" style="width:100%;box-sizing:border-box;margin-top:8px;padding:12px;border:1px solid #ccc;border-radius:10px;font:inherit;background:#fff;color:#111">`;
-  const btn=(id,t)=>`<button id="${id}" type="button" style="width:100%;margin-top:10px;padding:12px;border:0;border-radius:10px;font:inherit;background:#5b3df0;color:#fff">${t}</button>`;
-  box.innerHTML='<div style="background:#fff;color:#111;border-radius:16px;padding:18px;width:100%;max-width:360px;max-height:90%;overflow:auto"><b>'+(link?'ইমেল যোগ করুন':'ইমেল দিয়ে যাচাই')+'</b>'
-    +(link?'':'<select id="em_kind" style="width:100%;margin-top:8px;padding:12px;border-radius:10px;font:inherit"><option value="signup">নতুন অ্যাকাউন্ট খুলব</option><option value="reset">পাসওয়ার্ড ভুলে গেছি</option></select>'+f('em_name','আপনার নাম','text')+f('em_phone','মোবাইল নম্বর 01XXXXXXXXX','tel'))
-    +f('em_mail','ইমেল','email')+(link?'':f('em_pw','পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)','password'))
-    +btn('em_send','কোড পাঠান')+f('em_code','৬ সংখ্যার কোড','tel')+btn('em_ok','নিশ্চিত করুন')+btn('em_x','বন্ধ করুন')+'<p id="em_msg" style="margin:10px 0 0;color:#b00"></p></div>';
-  document.body.appendChild(box);
-  const q=id=>box.querySelector('#'+id), say=t=>q('em_msg').textContent=t, val=id=>q(id)?q(id).value.trim():'';
-  if(q('em_kind')) q('em_kind').onchange=()=>q('em_name').style.display=val('em_kind')==='signup'?'':'none';
-  q('em_x').onclick=()=>box.remove();
-  async function call(step){
-    const purpose=link?'link':val('em_kind'), phone=link?'':norm(val('em_phone')), pw=q('em_pw')?q('em_pw').value:'';
-    if(step==='send' && purpose==='signup' && !val('em_name')) return say('আপনার নাম লিখুন');
-    if(!link && pw.length<6) return say(MAIL_ERR.weak);
-    const b=q('em_send'), c=q('em_ok'); b.disabled=c.disabled=true; say('অপেক্ষা করুন…');
-    try{
-      const body={purpose,phone,email:val('em_mail'),code:val('em_code'),password:pw};
-      if(link) body.idToken=await auth.currentUser.getIdToken();
-      const r=await (await fetch(MAIL_API+step,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
-      if(!r.ok) say(MAIL_ERR[r.error]||'সমস্যা হয়েছে, আবার চেষ্টা করুন');
-      else if(step==='send') say(purpose==='reset'?'ইমেলটি এই নম্বরে যোগ করা থাকলে কোড যাবে':'ইমেলে কোড পাঠানো হয়েছে (Spam-ও দেখুন)');
-      else{
-        box.remove(); toast(link?'ইমেল যোগ হয়েছে ✅':'হয়ে গেছে ✅');
-        if(!link){
-          if(purpose==='signup'){ try{ localStorage.setItem('mm_pendname',val('em_name')); }catch(e){} }
-          try{ await signInWithEmailAndPassword(auth,emailOf(phone),pw); }catch(e){ $('aerr').textContent=authErr(e); }
-        }
-      }
-    }catch(e){ say('ইন্টারনেট সংযোগ চেক করুন'); }
-    b.disabled=c.disabled=false;
-  }
-  q('em_send').onclick=()=>call('send'); q('em_ok').onclick=()=>call('confirm');
+const li=({bn:0,ar:2})[window.LANG]??1, T=k=>FT[k][li];
+const FT={num:['মোবাইল নম্বর','Mobile number','رقم الهاتف'],next:['পরবর্তী','Continue','متابعة'],pw:['পাসওয়ার্ড','Password','كلمة المرور'],
+pw2:['পাসওয়ার্ড আবার দিন','Confirm password','تأكيد كلمة المرور'],npw:['নতুন পাসওয়ার্ড','New password','كلمة مرور جديدة'],name:['আপনার নাম','Your name','اسمك'],
+login:['লগইন করুন','Log in','تسجيل الدخول'],forgot:['পাসওয়ার্ড ভুলে গেছেন?','Forgot password?','نسيت كلمة المرور؟'],back:['← ফিরে যান','← Back','← رجوع'],
+create:['নতুন অ্যাকাউন্ট','Create account','إنشاء حساب'],verify:['যাচাই করুন','Verify','تحقق'],how:['কীভাবে যাচাই করবেন?','How would you like to verify?','كيف تريد التحقق؟'],
+sms:['মোবাইল নম্বরে (SMS)','Phone number (SMS)','رقم الهاتف (SMS)'],mail:['ইমেলে','Email','البريد الإلكتروني'],get:['কোড চান','Get code','إرسال الرمز'],
+sent:['কোড পাঠানো হয়েছে। Spam ফোল্ডারও দেখুন।','Code sent. Check your spam folder too.','تم إرسال الرمز. تحقق من البريد المزعج أيضا.'],
+code:['৬ সংখ্যার কোড','6-digit code','رمز من 6 أرقام'],wait:['অপেক্ষা করুন…','Please wait…','انتظر…'],added:['ইমেল যোগ হয়েছে ✅','Email added ✅','تمت إضافة البريد ✅'],addm:['ইমেল যোগ করুন','Add email','إضافة بريد'],
+badnum:['সঠিক মোবাইল নম্বর দিন','Enter a valid mobile number','أدخل رقما صحيحا'],weak:['পাসওয়ার্ড কমপক্ষে ৬ অক্ষর','Password needs 6+ characters','6 أحرف على الأقل'],
+match:['দুটি পাসওয়ার্ড মিলছে না','Passwords do not match','كلمتا المرور غير متطابقتين'],noname:['আপনার নাম লিখুন','Enter your name','أدخل اسمك'],
+e_bad:['ঠিক ইমেল দিন','Enter a valid email','أدخل بريدا صحيحا'],e_code:['কোড ভুল বা মেয়াদ শেষ','Wrong or expired code','رمز خاطئ أو منتهي'],
+e_limit:['কিছুক্ষণ পরে চেষ্টা করুন','Try again later','حاول لاحقا'],e_fail:['সমস্যা হয়েছে, আবার চেষ্টা করুন','Something went wrong, try again','حدث خطأ، حاول مرة أخرى']};
+const fin=(id,label,type)=>`<div class="fld"><label>${T(label)}</label><div class="in"><input id="${id}" type="${type}"></div></div>`;
+const fbtn=(id,t,c)=>`<button type="button" class="${c||'btn'}" id="${id}">${t}</button>`;
+const flow=document.createElement('div'), card=document.querySelector('.acard');
+[...card.children].forEach(c=>{ if(c.id!=='aerr') c.style.display='none'; }); card.prepend(flow);
+const G=id=>document.getElementById(id), V=id=>G(id)?G(id).value.trim():'';
+const say=t=>{ $('aerr').textContent=t||''; };
+async function busy(b,fn){ b.disabled=true; const t=b.textContent; b.textContent=T('wait'); say('');
+  try{ await fn(); }catch(e){ say(e&&e.code?authErr(e):T('e_fail')); } b.disabled=false; b.textContent=t; }
+async function mailCall(step,body){
+  const r=await (await fetch(MAIL_API+step,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+  if(!r.ok) throw new Error(r.error); }
+const mailErr=e=>T({bad:'e_bad',code:'e_code',limit:'e_limit',weak:'weak'}[e.message]||'e_fail');
+function mailBoxes(box,base,done,err){
+  box.innerHTML=fin('f_mail','mail','email')+fbtn('f_get',T('get'))+'<div id="f_c" style="display:none">'+fin('f_code','code','tel')+fbtn('f_ok',T('verify'))+'</div>';
+  const run=(b,step)=>busy(b,async()=>{ try{
+      const body=Object.assign({email:V('f_mail'),code:V('f_code')},await base());
+      await mailCall(step,body);
+      if(step==='send'){ G('f_c').style.display=''; err(T('sent')); } else await done();
+    }catch(e){ err(mailErr(e)); } });
+  G('f_get').onclick=e=>run(e.target,'send'); G('f_ok').onclick=e=>run(e.target,'confirm');
 }
-function lnkButton(id,text,kind){ const b=document.createElement('button'); b.id=id; b.type='button'; b.className='lnk'; b.textContent=text; b.onclick=()=>emailSheet(kind); return b; }
-$('forgot').after(lnkButton('emailAuth','ইমেল দিয়ে অ্যাকাউন্ট খুলুন / রিসেট',''));
-new MutationObserver(()=>{ if($('settings').childElementCount && !$('emailAdd')) $('settings').appendChild(lnkButton('emailAdd','📧 ইমেল যোগ করুন','link')); }).observe($('settings'),{childList:true,subtree:true});
+let F={};
+function step(s){
+  say('');
+  const back=fbtn('f_back',T('back'),'lnk'), methods=fbtn('f_sms',T('sms'))+fbtn('f_em',T('mail'),'btn ghost')+'<div id="f_box"></div>';
+  flow.innerHTML = s==='num' ? fin('f_num','num','tel')+fbtn('f_next',T('next'))
+    : `<p class="anote">${F.phone}</p>`+({
+      pw: fin('f_pw','pw','password')+fbtn('f_login',T('login'))+fbtn('f_forgot',T('forgot'),'lnk'),
+      new: `<h3>${T('create')}</h3>`+fin('f_name','name','text')+fin('f_pw','pw','password')+fin('f_pw2','pw2','password')+fbtn('f_ver',T('verify')),
+      forgot: fin('f_pw','npw','password')+fin('f_pw2','pw2','password')+fbtn('f_ver',T('verify')),
+      how: `<h3>${T('how')}</h3>`+methods }[s])+back;
+  if(s==='num' && location.hostname.endsWith('github.io')){ flow.insertAdjacentHTML('beforeend',fbtn('f_qr','Log in with QR code','btn ghost')); G('f_qr').onclick=qrShow; }
+  const on=(id,fn)=>{ if(G(id)) G(id).onclick=e=>fn(e.target); };
+  on('f_back',()=>step(s==='how'?(F.purpose==='signup'?'new':'forgot'):s==='forgot'?'pw':'num'));
+  on('f_next',b=>busy(b,async()=>{ const p=norm(V('f_num')); if(!/^01[3-9]\d{8}$/.test(p)) return say(T('badnum'));
+    const r=await authApi('/auth/precheck',{phone:p,purpose:'signup'});
+    F={phone:p}; if(r.ok) step('new'); else if(r.error==='exists') step('pw'); else say(T('e_fail')); }));
+  on('f_login',b=>busy(b,()=>signInWithEmailAndPassword(auth,emailOf(F.phone),G('f_pw').value)));
+  on('f_forgot',()=>step('forgot'));
+  on('f_ver',()=>{ const n=V('f_name'), p=G('f_pw').value;
+    if(s==='new' && !n) return say(T('noname')); if(p.length<6) return say(T('weak')); if(p!==G('f_pw2').value) return say(T('match'));
+    Object.assign(F,{pw:p,name:n,purpose:s==='new'?'signup':'reset'}); step('how'); });
+  on('f_sms',b=>busy(b,()=>otpStart(F.purpose,F.phone,F.pw,F.name||'',say)));
+  on('f_em',()=>mailBoxes(G('f_box'),async()=>({purpose:F.purpose,phone:F.phone,password:F.pw}),async()=>{
+    if(F.purpose==='signup'){ try{ localStorage.setItem('mm_pendname',F.name); }catch(e){} }
+    await signInWithEmailAndPassword(auth,emailOf(F.phone),F.pw); },say));
+}
+onAuthStateChanged(auth,u=>{ if(!u) step('num'); });
+function linkSheet(){
+  sheet(`<h3>${T('addm')}</h3><div id="f_link"></div><div class="aerr" id="f_lerr"></div>`);
+  mailBoxes(G('f_link'),async()=>({purpose:'link',idToken:await auth.currentUser.getIdToken()}),async()=>{ closeSheet(); toast(T('added')); },t=>{ G('f_lerr').textContent=t; });
+}
+new MutationObserver(()=>{ if($('settings').childElementCount && !$('emailAdd')){ const b=document.createElement('button'); b.id='emailAdd'; b.type='button'; b.className='lnk'; b.textContent='📧 '+T('addm'); b.onclick=linkSheet; $('settings').appendChild(b); } }).observe($('settings'),{childList:true,subtree:true});
+/* ---------- QR লগইন ---------- */
+const QR_API=MAIL_API.replace('email/','qr/');
+const qrPost=async(p,b)=>(await fetch(QR_API+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})).json();
+const toHex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+async function qrShow(){
+  const secret=toHex(crypto.getRandomValues(new Uint8Array(32))), id=toHex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(secret)));
+  const q=qrcode(0,'M'); q.addData('davetqr:'+id); q.make();
+  let live=true, n=0;
+  sheet(`<h3>Log in with QR code</h3><div style="width:240px;margin:10px auto;background:#fff;padding:14px">${q.createSvgTag({cellSize:4,margin:0,scalable:true})}</div>
+    <p class="anote">1. Open DavetChat on your phone<br>2. Settings → Link a computer<br>3. Scan this code</p><div class="aerr" id="qr_msg"></div>`,()=>{ live=false; });
+  while(live && n++<48){
+    await new Promise(r=>setTimeout(r,2500)); if(!live) return;
+    try{ const r=await qrPost('poll',{secret});
+      if(r.ok){ const m=await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js'); await m.signInWithCustomToken(auth,r.token); closeSheet(); return; } }catch(e){ console.warn(e); }
+  }
+  if(live) G('qr_msg').textContent='Code expired. Close this and try again.';
+}
+async function qrScan(){
+  let stream=null, live=true;
+  const stop=()=>{ live=false; if(stream) stream.getTracks().forEach(t=>t.stop()); };
+  sheet(`<h3>Link a computer</h3><video id="qr_v" playsinline muted style="width:100%;border-radius:14px;background:#000"></video><div class="aerr" id="qr_msg">Point the camera at the QR code on your computer</div><div id="qr_ask"></div>`,stop);
+  try{
+    if(!window.jsQR) await new Promise((ok,no)=>{ const s=document.createElement('script'); s.src='jsQR.js'; s.onload=ok; s.onerror=no; document.head.appendChild(s); });
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+    if(!live) return stop();
+    const v=G('qr_v'), c=document.createElement('canvas'), x=c.getContext('2d',{willReadFrequently:true}); v.srcObject=stream; await v.play();
+    while(live){
+      await new Promise(r=>setTimeout(r,200));
+      if(!live || !v.videoWidth) continue;
+      c.width=v.videoWidth; c.height=v.videoHeight; x.drawImage(v,0,0);
+      const hit=window.jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height);
+      const m=hit && /^davetqr:([0-9a-f]{64})$/.exec(hit.data);
+      if(!m) continue;
+      stop(); G('qr_v').style.display='none';
+      G('qr_msg').textContent='This gives that computer full access to your account. Continue only if it is your own screen in front of you. Never scan a code someone sent you.';
+      G('qr_ask').innerHTML='<button class="btn" id="qr_yes">Link this computer</button>';
+      G('qr_yes').onclick=async e=>{ e.target.disabled=true;
+        try{ const r=await qrPost('approve',{id:m[1],idToken:await auth.currentUser.getIdToken()}); if(!r.ok) throw 0; closeSheet(); toast('Computer linked ✅'); }
+        catch(err){ G('qr_msg').textContent='Could not link. Try again.'; e.target.disabled=false; } };
+    }
+  }catch(e){ stop(); if(G('qr_msg')) G('qr_msg').textContent='Camera could not be opened. Allow camera permission.'; }
+}
+new MutationObserver(()=>{ if($('settings').childElementCount && !$('qrLink')){ const b=document.createElement('button'); b.id='qrLink'; b.type='button'; b.className='lnk'; b.textContent='💻 Link a computer'; b.onclick=qrScan; $('settings').appendChild(b); } }).observe($('settings'),{childList:true,subtree:true});
 ['aname','aphone','apass','apass2'].forEach(i=>$(i).addEventListener('keydown',e=>{ if(e.key==='Enter') doAuth(); }));
 $('eye').onclick=()=>{ const p=$('apass'); p.type=p.type==='password'?'text':'password'; };
 $('fab').onclick=newChatSheet; $('menubtn').onclick=()=>openSettings();

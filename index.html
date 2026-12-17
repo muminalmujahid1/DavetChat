@@ -58,6 +58,8 @@ a{color:inherit}
 .btn:active{transform:scale(.98)}
 .aerr{color:var(--danger);font-size:13px;margin-top:12px;text-align:center;min-height:18px;line-height:1.5}
 .anote{font-size:12px;color:var(--sub);text-align:center;margin-top:12px;line-height:1.6}
+.lnk{display:block;margin:14px auto 0;color:var(--p);font-weight:600;font-size:14px;padding:6px 10px}
+.rcbox{margin:14px 10px 0;padding:18px 10px;border:2px dashed var(--p);border-radius:16px;text-align:center;font:700 22px/1.3 ui-monospace,Menlo,Consolas,monospace;letter-spacing:2px;color:var(--txt);background:var(--hover);user-select:all;-webkit-user-select:all;word-break:break-all}
 
 /* layout */
 #app{position:fixed;inset:0;display:flex;max-width:1500px;margin:0 auto;background:var(--panel)}
@@ -533,6 +535,7 @@ h1,h2,h3,b,.btn,.chead .who b,#settings .sh h2,.top h2,#callui h2,#callui .cbox 
     <div class="fld hidden" id="fpass2"><label>পাসওয়ার্ড আবার দিন</label><div class="in"><span data-ic="lock"></span><input id="apass2" type="password" placeholder="আবার লিখুন" autocomplete="new-password"></div></div>
     <button class="btn" id="abtn">লগইন করুন</button>
     <div class="aerr" id="aerr"></div>
+    <button class="lnk" id="forgot" type="button">পাসওয়ার্ড ভুলে গেছেন?</button>
     <p class="anote" id="anote">নতুন অ্যাকাউন্ট খুলতে উপরের "নতুন অ্যাকাউন্ট" চাপুন। এই নম্বর ও পাসওয়ার্ড দিয়ে যেকোনো ডিভাইসে লগইন করলে আগের সব চ্যাট ফিরে আসবে।</p>
   </div>
 </div>
@@ -817,8 +820,48 @@ let replyTo = null, editing = null;
 let chatsReady = false, knownChats = new Set(), lastTypingSent = 0;
 let tab = 'chats'; const selIds = new Set(); let callLog = [], callLogBusy = false, callLogAt = 0, skipPop = false;
 const notifOn = () => localStorage.getItem('mm_notif_off') !== '1';
-/* QR লিংক: ?u=নম্বর দিয়ে খুললে লগইনের পর সেই চ্যাট খুলবে */
-try{ const qu=new URLSearchParams(location.search).get('u'); if(qu){ localStorage.setItem('mm_pending_u',qu); history.replaceState(null,'',location.pathname); } }catch(e){}
+/* ---------- শেয়ার লিংক ----------
+   প্রোফাইল/QR লিংক = DAVET_SHARE_BASE + ?u=নম্বর ; অ্যাপ-শেয়ার লিংক = DAVET_SHARE_BASE + ?app=1
+   • ফোনে DavetChat থাকলে: লিংকে চাপলে অ্যাপ খুলে সরাসরি সেই চ্যাট (davetchat://u/নম্বর)
+   • না থাকলে: APVILO-এর পেজে যায় (সেখান থেকে ইনস্টল), চাইলে ওয়েবেও চালানো যায় */
+var DAVET_SHARE_BASE='https://muminalmujahid1.github.io/davetchat-android/';   // ← এই ওয়েব ঠিকানা আপনার DavetChat ওয়েব পেজের ঠিকানা (pages.yml দিয়ে ডিপ্লয়)
+var DAVET_STORE='https://muminalmujahid1.github.io/apvilo/', DAVET_PKG='com.davetchat.app';
+function davetIntentUrl(num){
+  const path=num?('u/'+num):'app';
+  return 'intent://'+path+'#Intent;scheme=davetchat;package='+DAVET_PKG+';S.browser_fallback_url='+encodeURIComponent(DAVET_STORE)+';end';
+}
+function davetLanding(num){
+  const android=/Android/i.test(navigator.userAgent);
+  const d=document.createElement('div'); d.id='dvland';
+  d.style.cssText='position:fixed;inset:0;z-index:99999;background:linear-gradient(160deg,#6b4cf6,#14b8a6);display:flex;align-items:center;justify-content:center;padding:20px;font-family:inherit;direction:ltr';
+  const btn='display:block;width:100%;box-sizing:border-box;text-align:center;padding:14px 16px;border-radius:14px;font-weight:700;font-size:16px;text-decoration:none;margin-top:10px;border:0;cursor:pointer;font-family:inherit';
+  d.innerHTML='<div style="background:#fff;color:#1c1b29;border-radius:24px;padding:26px 22px;max-width:360px;width:100%;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.3)">'
+    +'<img src="icon-192.png" alt="" style="width:76px;height:76px;border-radius:20px">'
+    +'<h2 style="margin:12px 0 6px;font-size:22px">DavetChat</h2>'
+    +'<p style="margin:0 0 8px;color:#5b5a6e;font-size:14px;line-height:1.6">'+(num?'আপনাকে DavetChat-এ চ্যাট করার জন্য আমন্ত্রণ জানানো হয়েছে।':'মুসলমানদের নিজস্ব চ্যাট ও কল অ্যাপ — ফ্রিতে চ্যাট ও কল করুন।')+'</p>'
+    +(android?'<a id="dvopen" href="'+davetIntentUrl(num)+'" style="'+btn+';background:linear-gradient(135deg,#6b4cf6,#14b8a6);color:#fff">DavetChat অ্যাপে খুলুন</a>':'')
+    +'<a id="dvstore" href="'+DAVET_STORE+'" style="'+btn+';background:#f0eefc;color:#4a35c9">অ্যাপ ইনস্টল করুন</a>'
+    +'<button id="dvweb" style="'+btn+';background:transparent;color:#5b5a6e;font-weight:600">ওয়েবে চালিয়ে যান</button>'
+    +'</div>';
+  document.body.appendChild(d);
+  document.getElementById('dvweb').onclick=()=>{ d.remove(); try{ if(num&&window.__davetOpenProfile) window.__davetOpenProfile(num); }catch(e){} };
+  /* Android Chrome-এ নিজে থেকেই অ্যাপ খুলতে চেষ্টা; অ্যাপ না থাকলে Chrome নিজেই APVILO-এ নিয়ে যাবে */
+  if(android){
+    let stay=false; const keep=()=>{ stay=true; };
+    document.addEventListener('visibilitychange',()=>{ if(document.hidden) keep(); });
+    addEventListener('pagehide',keep); d.addEventListener('click',keep);
+    setTimeout(()=>{ try{ location.href=davetIntentUrl(num); }catch(e){} },350);
+    setTimeout(()=>{ if(!stay&&!document.hidden) location.replace(DAVET_STORE); },2500);   // অ্যাপ না খুললে সরাসরি APVILO
+  }
+}
+try{
+  const sp=new URLSearchParams(location.search), qu=(sp.get('u')||'').replace(/\D/g,''), qa=sp.get('app');
+  const inWV=!!(window.DavetNative||window.Capacitor||location.protocol==='capacitor:'||/^https?:\/\/localhost/.test(location.origin));
+  const standalone=matchMedia('(display-mode:standalone)').matches||navigator.standalone===true;
+  if(qu&&(inWV||standalone)){ localStorage.setItem('mm_pending_u',qu); }   // অ্যাপের ভেতরে/ইনস্টল করা PWA: লগইনের পর সেই চ্যাট খুলবে
+  if(qu||qa) history.replaceState(null,'',location.pathname);
+  if(!inWV&&!standalone&&(qu||qa)){ if(qu) localStorage.setItem('mm_pending_u',qu); davetLanding(qu); }
+}catch(e){}
 const isG = c => !!(c && c.isGroup);
 const other = c => { if(c.isGroup) return {phone:c.id,name:c.groupName||'গ্রুপ',group:true}; const p=c.participants.find(x=>x!==me.phone); return {phone:p,name:(c.names&&c.names[p])||p}; };
 const others = c => c.participants.filter(x=>x!==me.phone);
@@ -840,8 +883,8 @@ let mode='in', busyAuth=false;
 function setMode(m){
   mode=m; $('tabin').classList.toggle('on',m==='in'); $('tabup').classList.toggle('on',m==='up');
   $('fname').classList.toggle('hidden',m==='in'); $('fpass2').classList.toggle('hidden',m==='in');
-  $('abtn').textContent = m==='in'?'লগইন করুন':'অ্যাকাউন্ট খুলুন'; $('aerr').textContent='';
-  $('apass').autocomplete = m==='in'?'current-password':'new-password';
+  $('abtn').textContent = m==='in'?'লগইন করুন':'কোড চান ও অ্যাকাউন্ট খুলুন'; $('aerr').textContent='';
+  $('apass').autocomplete = m==='in'?'current-password':'new-password'; $('forgot').classList.toggle('hidden',m!=='in');
 }
 const authErr = e => ({
   'auth/email-already-in-use':'এই নম্বরে আগেই অ্যাকাউন্ট খোলা আছে। "লগইন" করুন।',
@@ -867,10 +910,93 @@ async function doAuth(){
   if(mode==='up' && pw!==$('apass2').value) return err('দুটি পাসওয়ার্ড মিলছে না');
   busyAuth=true; err(''); $('abtn').disabled=true; $('abtn').textContent='অপেক্ষা করুন…';
   try{
-    if(mode==='up'){ localStorage.setItem('mm_pendname',name); await createUserWithEmailAndPassword(auth,emailOf(phone),pw); }
+    if(mode==='up'){ await otpStart('signup',phone,pw,name,err); }   // অ্যাকাউন্ট খোলা হয় কোড মিললে (Worker খোলে)
     else await signInWithEmailAndPassword(auth,emailOf(phone),pw);
   }catch(e){ err(authErr(e)); }
-  busyAuth=false; $('abtn').disabled=false; $('abtn').textContent=mode==='in'?'লগইন করুন':'অ্যাকাউন্ট খুলুন';
+  busyAuth=false; $('abtn').disabled=false; $('abtn').textContent=mode==='in'?'লগইন করুন':'কোড চান ও অ্যাকাউন্ট খুলুন';
+}
+
+/* ---------------- ফোন নম্বর ভেরিফিকেশন (মেসেজ গেটওয়ে) ----------------
+   নম্বরটা আসলে ইমেইল নয় (নম্বর@mumin-messenger.app), তাই ইমেইলে কিছু যায় না।
+   তাই: কোড চাইলে message-gateway.js (গেটওয়ের কানেক্টর) নম্বরে SMS পাঠায় → ইউজার কোড দিলে গেটওয়ে একটা "টোকেন" দেয়
+   → টোকেনটা আমাদের Worker (worker/auth-worker.js) গেটওয়েকে দিয়ে যাচাই করে তবেই অ্যাকাউন্ট খোলে / পাসওয়ার্ড বদলায়। */
+const AUTH_URL = "https://davetchat-auth.muminalmujaahid.workers.dev";
+const otpErr = { expired:'কোডের মেয়াদ শেষ। নতুন কোড চান।', toomany:'অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।',
+  exists:'এই নম্বরে আগেই অ্যাকাউন্ট খোলা আছে। "লগইন" করুন।', nouser:'এই নম্বরে কোনো অ্যাকাউন্ট নেই। "নতুন অ্যাকাউন্ট" খুলুন।',
+  weak:'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের দিন।', phone:'সঠিক মোবাইল নম্বর দিন।', bad:'কোড ঠিক নয়।', net:'অ্যাকাউন্ট সার্ভারের সাথে সংযোগ হচ্ছে না। ইন্টারনেট চেক করে আবার চেষ্টা করুন।', timeout:'সার্ভার সাড়া দিচ্ছে না। কিছুক্ষণ পরে আবার চেষ্টা করুন।', server:'এখন করা যাচ্ছে না। কিছুক্ষণ পরে আবার চেষ্টা করুন।' };
+const digits = v => String(v||'').replace(/[০-৯]/g, d => '০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/\D/g,'');
+async function authApi(path, body){
+  const ctl=new AbortController(), tm=setTimeout(()=>ctl.abort(),20000);
+  try{
+    const r=await fetch(AUTH_URL+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{}),signal:ctl.signal});
+    const j=await r.json().catch(()=>({}));
+    return { ...j, ok: r.ok && j.ok===true, status:r.status };
+  }catch(e){ console.warn('authApi',path,e); return { ok:false, error:(e&&e.name==='AbortError')?'timeout':'net' }; }
+  finally{ clearTimeout(tm); }
+}
+/* কোড চাওয়া: আগে Worker-এ দেখে নেয় (সাইনআপে নম্বর আগেই আছে কি না / রিসেটে অ্যাকাউন্ট আছে কি না), তারপর গেটওয়েকে বলে */
+async function otpStart(purpose, phone, pw, name, err){
+  const mg=window.MessageGateway; if(!mg){ err(otpErr.server); return false; }
+  const pc=await authApi('/auth/precheck',{phone,purpose});
+  if(!pc.ok){ err(otpErr[pc.error]||otpErr.server); return false; }
+  const r=await mg.requestOtp(phone);
+  if(!r.ok && r.error!=='too_soon'){ err(r.message||otpErr.server); return false; }   // too_soon = এক মিনিটের মধ্যে কোড আগেই গেছে, সেটাই বসানো যাবে
+  otpCodeSheet({purpose,phone,pw,name}); if(!r.ok && r.message) toast(r.message);
+  return true;
+}
+function otpCodeSheet(o){
+  sheet(`<h3>ফোন নম্বর যাচাই</h3>
+    <p class="anote" style="margin:0 14px">${esc(o.phone)} নম্বরে একটা ৬ সংখ্যার কোড SMS করে পাঠানো হচ্ছে। কিছুক্ষণ লাগতে পারে। কোড ৫ মিনিট চলবে।</p>
+    <div class="fld"><label>কোড</label><div class="in"><span data-ic="lock"></span><input id="otp_code" type="tel" inputmode="numeric" maxlength="8" placeholder="৬ সংখ্যার কোড" autocomplete="one-time-code"></div></div>
+    <div class="aerr" id="otp_err"></div>
+    <button class="btn" id="otp_go">যাচাই করুন</button>
+    <button class="btn ghost" id="otp_re">আবার কোড চান</button>`);
+  const err=m=>{ const e=$('otp_err'); if(e) e.textContent=m; };
+  const mg=window.MessageGateway; let tokenV=null;   // কোড একবার মিললে টোকেন রাখি, পরের ধাপ ব্যর্থ হলে আবার কোড না চেয়ে শুধু ওই ধাপ আবার চালাই
+  setTimeout(()=>{ const i=$('otp_code'); i&&i.focus(); },150);
+  $('otp_re').onclick=async()=>{ const b=$('otp_re'); b.disabled=true; const r=await mg.requestOtp(o.phone); tokenV=null;
+    if(r.ok){ err(''); toast('নতুন কোড চাওয়া হয়েছে'); } else err(r.message||otpErr.server);
+    setTimeout(()=>{ b.disabled=false; },15000); };
+  $('otp_go').onclick=async()=>{
+    const code=digits($('otp_code').value); if(code.length!==6) return err('৬ সংখ্যার কোড দিন');
+    const b=$('otp_go'), reset=()=>{ b.disabled=false; b.textContent='যাচাই করুন'; };
+    b.disabled=true; b.textContent='অপেক্ষা করুন…'; err('');
+    if(!tokenV){
+      const v=await mg.verifyOtp(o.phone,code);
+      if(!(v&&v.ok&&v.verified&&v.token)){ err((v&&v.message)||otpErr.bad); reset(); return; }
+      tokenV=v.token;
+    }
+    const c=await authApi('/auth/complete',{token:tokenV,purpose:o.purpose,password:o.pw});
+    if(!c.ok){
+      if(c.error==='expired'||c.error==='bad') tokenV=null;
+      err((otpErr[c.error]||otpErr.server)+' ['+(c.error||'?')+(c.status?'/'+c.status:'')+(c.why?'/'+c.why:'')+']'); reset(); return;
+    }
+    try{ mg.clearVerified(); }catch(e){}
+    closeSheet(); toast(o.purpose==='signup'?'নম্বর যাচাই হয়েছে ✅':'পাসওয়ার্ড বদলে গেছে ✅');
+    const phone=c.phone||o.phone;
+    if(o.purpose==='signup' && o.name){ try{ localStorage.setItem('mm_pendname',o.name); }catch(e){} }
+    $('aphone').value=phone; $('apass').value=o.pw;
+    try{ await signInWithEmailAndPassword(auth,emailOf(phone),o.pw); }catch(e){ $('aerr').textContent=authErr(e); }
+  };
+}
+/* "পাসওয়ার্ড ভুলে গেছেন?" */
+function forgotSheet(){
+  sheet(`<h3>পাসওয়ার্ড ভুলে গেছেন?</h3>
+    <p class="anote" style="margin:0 14px 6px">আপনার নম্বর ও নতুন পাসওয়ার্ড দিন। তারপর ওই নম্বরে একটা কোড পাঠানো হবে।</p>
+    <div class="fld"><label>মোবাইল নম্বর</label><div class="in"><span data-ic="phone"></span><input id="fp_ph" type="tel" inputmode="numeric" placeholder="01XXXXXXXXX" value="${esc($('aphone').value)}"></div></div>
+    <div class="fld"><label>নতুন পাসওয়ার্ড</label><div class="in"><span data-ic="lock"></span><input id="fp_pw" type="password" placeholder="কমপক্ষে ৬ অক্ষর" autocomplete="new-password"></div></div>
+    <div class="fld"><label>নতুন পাসওয়ার্ড আবার দিন</label><div class="in"><span data-ic="lock"></span><input id="fp_pw2" type="password" placeholder="আবার লিখুন" autocomplete="new-password"></div></div>
+    <div class="aerr" id="fp_err"></div>
+    <button class="btn" id="fp_go">কোড চান</button>`);
+  const err=m=>$('fp_err').textContent=m;
+  $('fp_go').onclick=async()=>{
+    const phone=norm($('fp_ph').value), pw=$('fp_pw').value;
+    if(!/^01[3-9][0-9]{8}$/.test(phone)) return err(otpErr.phone);
+    if(pw.length<6) return err(otpErr.weak);
+    if(pw!==$('fp_pw2').value) return err('দুটি পাসওয়ার্ড মিলছে না');
+    err(''); const b=$('fp_go'); b.disabled=true; b.textContent='অপেক্ষা করুন…';
+    if(!(await otpStart('reset',phone,pw,'',err))){ b.disabled=false; b.textContent='কোড চান'; }
+  };
 }
 
 /* দ্রুত চালু: শেষবারের প্রোফাইল ও চ্যাট লিস্ট ফোনে রাখা থাকে, নেটওয়ার্কের অপেক্ষা ছাড়াই দেখানো হয় */
@@ -977,10 +1103,13 @@ const closeCallNotif = id => { try{ navigator.serviceWorker?.ready.then(r=>r.get
 var NA = window.DavetNative || null, pendingOpenChat = null;
 function tryOpenPending(){ try{ if(!pendingOpenChat||!me||!chatsReady) return; const c=chats.find(x=>x.id===pendingOpenChat); pendingOpenChat=null; if(c) openChat(c); }catch(e){} }
 window.__davetOpenChat = id => { pendingOpenChat=id; tryOpenPending(); };
+/* লিংক/QR (davetchat://u/নম্বর) থেকে এলে: লগইন থাকলে সরাসরি চ্যাট, নইলে লগইনের পরে */
+window.__davetOpenProfile = n => { try{ n=norm(String(n||'')); if(!n) return; if(me){ localStorage.removeItem('mm_pending_u'); let k=0; const w=setInterval(()=>{ if(chatsReady||++k>20){ clearInterval(w); if(me) startChatWith(n); } },300); } else localStorage.setItem('mm_pending_u',n); }catch(e){} };
 function initNative(){   // Android অ্যাপের ভেতরে: Notification থেকে এলে কী করতে হবে তা পড়ে (বারবার ডাকলেও নিরাপদ)
   NA = window.DavetNative || NA;
   try{ const s=NA&&NA.consumePendingAction&&NA.consumePendingAction(); if(s){ const j=JSON.parse(s);
     if(j&&j.action==='open-chat'){ pendingOpenChat=j.chatId||null; tryOpenPending(); }
+    else if(j&&j.action==='open-profile'){ window.__davetOpenProfile(j.chatId); }
     else if(j&&j.action){ pendingCallAct=j.action; pendingCallId=j.callId||null; pendingCallAt=Date.now(); } } }catch(e){}
 }
 initNative(); addEventListener('load',initNative);
@@ -1256,8 +1385,10 @@ async function mkChat(id,participants,names){
 }
 
 /* ---------------- সেটিংস ---------------- */
-const baseUrl = () => location.origin + location.pathname.replace(/index\.html$/,'');
-const profileLink = () => baseUrl() + '?u=' + me.phone;
+/* APK-তে পেজের ঠিকানা https://localhost হয়, তাই শেয়ার লিংক সরাসরি APVILO-এর পেজে যায় */
+const baseUrl = () => DAVET_SHARE_BASE;                       // সবসময় DavetChat-এর নিজস্ব লিংক (অ্যাপ/ব্রাউজার যেখান থেকেই শেয়ার হোক)
+const profileLink = () => DAVET_SHARE_BASE + '?u=' + me.phone;   // ফোনে অ্যাপ থাকলে অ্যাপে খোলে, না থাকলে APVILO-এ নেয়
+const appLink = () => DAVET_SHARE_BASE + '?app=1';
 /* Android অ্যাপ (WebView) এ চলছে কি না */
 function inApp(){ try{ return !!(NA || window.DavetNative || window.Capacitor || /; wv\)/.test(navigator.userAgent)); }catch(e){ return !!NA; } }
 function notifStatusText(){
@@ -1285,11 +1416,11 @@ function refreshSettings(){
       ${inst?`<button class="mi" id="setins"><span>${ic('install')}</span><div class="tx">অ্যাপ ইনস্টল করুন<small>ফোনের হোম স্ক্রিনে যোগ করুন</small></div>${ic('chev')}</button>`:''}
     </div>
     <div class="sec"><button class="mi dg" id="setout"><span>${ic('logout')}</span><div class="tx">লগআউট</div></button></div>
-    <p class="ver">DavetChat · v2.2</p></div>`;
+    <p class="ver">DavetChat · v2.3</p></div>`;
   $('setback').onclick=()=>closeSettings();
   $('setedit').onclick=profileSheet; $('setqr').onclick=qrSheet;
   $('setshp').onclick=()=>shareLink('DavetChat',`${me.name} — DavetChat-এ আমাকে যোগ করুন:`,profileLink());
-  $('setapp').onclick=()=>shareLink('DavetChat','মুসলমানদের নিজস্ব চ্যাট ও কল অ্যাপ — DavetChat। এখানে ফ্রিতে চ্যাট ও কল করুন:',baseUrl());
+  $('setapp').onclick=()=>shareLink('DavetChat','মুসলমানদের নিজস্ব চ্যাট ও কল অ্যাপ — DavetChat। এখানে ফ্রিতে চ্যাট ও কল করুন:',appLink());
   $('setins')&&($('setins').onclick=installApp);
   $('setlang').onclick=()=>{
     const opts=[['en','English'],['bn','বাংলা'],['ar','العربية']];
@@ -1319,8 +1450,8 @@ async function copyText(t){
   try{ const a=document.createElement('textarea'); a.value=t; a.style.cssText='position:fixed;opacity:0;top:0;left:0'; document.body.appendChild(a); a.focus(); a.select(); const ok=document.execCommand('copy'); a.remove(); return ok; }catch(e){ return false; }
 }
 
-/* ---------- অ্যাপ আপডেট (Mumin App Store) ---------- */
-const STORE_API="https://muminappstore.muminalmujahid21.workers.dev/api/apps", STORE_URL="https://muminalmujahid1.github.io/Mumin-App-Store/";
+/* ---------- অ্যাপ আপডেট (APVILO) ---------- */
+const STORE_API="https://muminappstore.muminalmujahid21.workers.dev/api/apps", STORE_URL="https://muminalmujahid1.github.io/apvilo/";
 function verCmp(a,b){ const x=String(a).split('.').map(n=>parseInt(n)||0), y=String(b).split('.').map(n=>parseInt(n)||0); for(let i=0;i<Math.max(x.length,y.length);i++){ const d=(x[i]||0)-(y[i]||0); if(d) return d>0?1:-1; } return 0; }
 async function checkUpdate(){
   try{
@@ -1344,11 +1475,11 @@ function showUpdateBar(v){
   $('updx').onclick=()=>{ try{ localStorage.setItem('mm_upd_skip',String(v)); }catch(e){} b.remove(); };
 }
 setTimeout(checkUpdate,6000); setInterval(checkUpdate,6*3600*1000);
-function openExternal(u){ try{ if(inApp()) location.href=u; else window.open(u,'_blank','noopener'); }catch(e){} }
+function openExternal(u){ try{ NA=window.DavetNative||NA; if(NA&&NA.openUrl){ NA.openUrl(u); return; } if(inApp()) location.href=u; else window.open(u,'_blank','noopener'); }catch(e){} }
 async function shareLink(title,text,url){
   const full=text+'\n'+url;
   /* ১) অ্যাপ/ব্রাউজারের নিজস্ব শেয়ার মেনু থাকলে সেটাই (সব অ্যাপ দেখাবে) */
-  try{ if(NA&&NA.share){ NA.share(title,text,url); return; } }catch(e){}
+  try{ NA=window.DavetNative||NA; if(NA&&NA.share){ if(NA.share(title,text,url)!==false) return; } }catch(e){}
   try{ if(navigator.share){ await navigator.share({title,text,url}); return; } }catch(e){ if(e&&e.name==='AbortError') return; }
   /* ২) না থাকলে নিজস্ব শেয়ার শিট */
   const E=encodeURIComponent, ic=p=>`<svg viewBox="0 0 24 24">${p}</svg>`;
@@ -1882,7 +2013,7 @@ if('serviceWorker' in navigator) addEventListener('load',()=>navigator.serviceWo
 /* ============ ইভেন্ট ও চালু ============ */
 $('authlogo').src=document.querySelector('#splash img').src;
 hydrateIcons(); updSendIcon();
-$('tabin').onclick=()=>setMode('in'); $('tabup').onclick=()=>setMode('up'); $('abtn').onclick=doAuth;
+$('tabin').onclick=()=>setMode('in'); $('tabup').onclick=()=>setMode('up'); $('abtn').onclick=doAuth; $('forgot').onclick=forgotSheet;
 ['aname','aphone','apass','apass2'].forEach(i=>$(i).addEventListener('keydown',e=>{ if(e.key==='Enter') doAuth(); }));
 $('eye').onclick=()=>{ const p=$('apass'); p.type=p.type==='password'?'text':'password'; };
 $('fab').onclick=newChatSheet; $('menubtn').onclick=()=>openSettings();
@@ -2167,6 +2298,7 @@ $('cflip').onclick=async()=>{
 addEventListener('pagehide',()=>{ if(call) hangup(); });
 
 </script>
+<script src="message-gateway.js" data-name="DavetChat" data-app="davetchat"></script>
 <script src="apvilo-tracker.js" data-app="app-7"></script>
 </body>
 </html>

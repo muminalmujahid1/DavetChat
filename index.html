@@ -2021,7 +2021,7 @@ $('tabin').onclick=()=>setMode('in'); $('tabup').onclick=()=>setMode('up'); $('a
 
 /* ---------- লগইন: আগে নম্বর, তারপর পাসওয়ার্ড অথবা নতুন অ্যাকাউন্ট ---------- */
 const MAIL_API='https://davetchat-auth.muminalmujaahid.workers.dev/auth/email/';
-const li=({bn:0,ar:2})[window.LANG]??1, T=k=>FT[k][li];
+const li=({bn:0,ar:2})[window.LANG]??1, FL=k=>FT[k][li];
 const FT={num:['মোবাইল নম্বর','Mobile number','رقم الهاتف'],next:['পরবর্তী','Continue','متابعة'],pw:['পাসওয়ার্ড','Password','كلمة المرور'],
 pw2:['পাসওয়ার্ড আবার দিন','Confirm password','تأكيد كلمة المرور'],npw:['নতুন পাসওয়ার্ড','New password','كلمة مرور جديدة'],name:['আপনার নাম','Your name','اسمك'],
 login:['লগইন করুন','Log in','تسجيل الدخول'],forgot:['পাসওয়ার্ড ভুলে গেছেন?','Forgot password?','نسيت كلمة المرور؟'],back:['← ফিরে যান','← Back','← رجوع'],
@@ -2033,47 +2033,47 @@ badnum:['সঠিক মোবাইল নম্বর দিন','Enter a val
 match:['দুটি পাসওয়ার্ড মিলছে না','Passwords do not match','كلمتا المرور غير متطابقتين'],noname:['আপনার নাম লিখুন','Enter your name','أدخل اسمك'],
 e_bad:['ঠিক ইমেল দিন','Enter a valid email','أدخل بريدا صحيحا'],e_code:['কোড ভুল বা মেয়াদ শেষ','Wrong or expired code','رمز خاطئ أو منتهي'],
 e_limit:['কিছুক্ষণ পরে চেষ্টা করুন','Try again later','حاول لاحقا'],e_fail:['সমস্যা হয়েছে, আবার চেষ্টা করুন','Something went wrong, try again','حدث خطأ، حاول مرة أخرى']};
-const fin=(id,label,type)=>`<div class="fld"><label>${T(label)}</label><div class="in"><input id="${id}" type="${type}"></div></div>`;
+const fin=(id,label,type)=>`<div class="fld"><label>${FL(label)}</label><div class="in"><input id="${id}" type="${type}"></div></div>`;
 const fbtn=(id,t,c)=>`<button type="button" class="${c||'btn'}" id="${id}">${t}</button>`;
 const flow=document.createElement('div'), card=document.querySelector('.acard');
 [...card.children].forEach(c=>{ if(c.id!=='aerr') c.style.display='none'; }); card.prepend(flow);
 const G=id=>document.getElementById(id), V=id=>G(id)?G(id).value.trim():'';
 const say=t=>{ $('aerr').textContent=t||''; };
-async function busy(b,fn){ b.disabled=true; const t=b.textContent; b.textContent=T('wait'); say('');
-  try{ await fn(); }catch(e){ say(e&&e.code?authErr(e):T('e_fail')); } b.disabled=false; b.textContent=t; }
+async function busy(b,fn){ b.disabled=true; const t=b.textContent; b.textContent=FL('wait'); say('');
+  try{ await fn(); }catch(e){ say(e&&e.code?authErr(e):FL('e_fail')); } b.disabled=false; b.textContent=t; }
 async function mailCall(step,body){
   const r=await (await fetch(MAIL_API+step,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
   if(!r.ok) throw new Error(r.error); }
-const mailErr=e=>T({bad:'e_bad',code:'e_code',limit:'e_limit',weak:'weak'}[e.message]||'e_fail');
+const mailErr=e=>FL({bad:'e_bad',code:'e_code',limit:'e_limit',weak:'weak'}[e.message]||'e_fail');
 function mailBoxes(box,base,done,err){
-  box.innerHTML=fin('f_mail','mail','email')+fbtn('f_get',T('get'))+'<div id="f_c" style="display:none">'+fin('f_code','code','tel')+fbtn('f_ok',T('verify'))+'</div>';
+  box.innerHTML=fin('f_mail','mail','email')+fbtn('f_get',FL('get'))+'<div id="f_c" style="display:none">'+fin('f_code','code','tel')+fbtn('f_ok',FL('verify'))+'</div>';
   const run=(b,step)=>busy(b,async()=>{ try{
       const body=Object.assign({email:V('f_mail'),code:V('f_code')},await base());
       await mailCall(step,body);
-      if(step==='send'){ G('f_c').style.display=''; err(T('sent')); } else await done();
+      if(step==='send'){ G('f_c').style.display=''; err(FL('sent')); } else await done();
     }catch(e){ err(mailErr(e)); } });
   G('f_get').onclick=e=>run(e.target,'send'); G('f_ok').onclick=e=>run(e.target,'confirm');
 }
 let F={};
 function step(s){
   say('');
-  const back=fbtn('f_back',T('back'),'lnk'), methods=fbtn('f_sms',T('sms'))+fbtn('f_em',T('mail'),'btn ghost')+'<div id="f_box"></div>';
-  flow.innerHTML = s==='num' ? fin('f_num','num','tel')+fbtn('f_next',T('next'))
+  const back=fbtn('f_back',FL('back'),'lnk'), methods=fbtn('f_sms',FL('sms'))+fbtn('f_em',FL('mail'),'btn ghost')+'<div id="f_box"></div>';
+  flow.innerHTML = s==='num' ? fin('f_num','num','tel')+fbtn('f_next',FL('next'))
     : `<p class="anote">${F.phone}</p>`+({
-      pw: fin('f_pw','pw','password')+fbtn('f_login',T('login'))+fbtn('f_forgot',T('forgot'),'lnk'),
-      new: `<h3>${T('create')}</h3>`+fin('f_name','name','text')+fin('f_pw','pw','password')+fin('f_pw2','pw2','password')+fbtn('f_ver',T('verify')),
-      forgot: fin('f_pw','npw','password')+fin('f_pw2','pw2','password')+fbtn('f_ver',T('verify')),
-      how: `<h3>${T('how')}</h3>`+methods }[s])+back;
+      pw: fin('f_pw','pw','password')+fbtn('f_login',FL('login'))+fbtn('f_forgot',FL('forgot'),'lnk'),
+      new: `<h3>${FL('create')}</h3>`+fin('f_name','name','text')+fin('f_pw','pw','password')+fin('f_pw2','pw2','password')+fbtn('f_ver',FL('verify')),
+      forgot: fin('f_pw','npw','password')+fin('f_pw2','pw2','password')+fbtn('f_ver',FL('verify')),
+      how: `<h3>${FL('how')}</h3>`+methods }[s])+back;
   if(s==='num' && location.hostname.endsWith('github.io')){ flow.insertAdjacentHTML('beforeend',fbtn('f_qr','Log in with QR code','btn ghost')); G('f_qr').onclick=qrShow; }
   const on=(id,fn)=>{ if(G(id)) G(id).onclick=e=>fn(e.target); };
   on('f_back',()=>step(s==='how'?(F.purpose==='signup'?'new':'forgot'):s==='forgot'?'pw':'num'));
-  on('f_next',b=>busy(b,async()=>{ const p=norm(V('f_num')); if(!/^01[3-9]\d{8}$/.test(p)) return say(T('badnum'));
+  on('f_next',b=>busy(b,async()=>{ const p=norm(V('f_num')); if(!/^01[3-9]\d{8}$/.test(p)) return say(FL('badnum'));
     const r=await authApi('/auth/precheck',{phone:p,purpose:'signup'});
-    F={phone:p}; if(r.ok) step('new'); else if(r.error==='exists') step('pw'); else say(T('e_fail')); }));
+    F={phone:p}; if(r.ok) step('new'); else if(r.error==='exists') step('pw'); else say(FL('e_fail')); }));
   on('f_login',b=>busy(b,()=>signInWithEmailAndPassword(auth,emailOf(F.phone),G('f_pw').value)));
   on('f_forgot',()=>step('forgot'));
   on('f_ver',()=>{ const n=V('f_name'), p=G('f_pw').value;
-    if(s==='new' && !n) return say(T('noname')); if(p.length<6) return say(T('weak')); if(p!==G('f_pw2').value) return say(T('match'));
+    if(s==='new' && !n) return say(FL('noname')); if(p.length<6) return say(FL('weak')); if(p!==G('f_pw2').value) return say(FL('match'));
     Object.assign(F,{pw:p,name:n,purpose:s==='new'?'signup':'reset'}); step('how'); });
   on('f_sms',b=>busy(b,()=>otpStart(F.purpose,F.phone,F.pw,F.name||'',say)));
   on('f_em',()=>mailBoxes(G('f_box'),async()=>({purpose:F.purpose,phone:F.phone,password:F.pw}),async()=>{
@@ -2082,10 +2082,10 @@ function step(s){
 }
 onAuthStateChanged(auth,u=>{ if(!u) step('num'); });
 function linkSheet(){
-  sheet(`<h3>${T('addm')}</h3><div id="f_link"></div><div class="aerr" id="f_lerr"></div>`);
-  mailBoxes(G('f_link'),async()=>({purpose:'link',idToken:await auth.currentUser.getIdToken()}),async()=>{ closeSheet(); toast(T('added')); },t=>{ G('f_lerr').textContent=t; });
+  sheet(`<h3>${FL('addm')}</h3><div id="f_link"></div><div class="aerr" id="f_lerr"></div>`);
+  mailBoxes(G('f_link'),async()=>({purpose:'link',idToken:await auth.currentUser.getIdToken()}),async()=>{ closeSheet(); toast(FL('added')); },t=>{ G('f_lerr').textContent=t; });
 }
-new MutationObserver(()=>{ if($('settings').childElementCount && !$('emailAdd')){ const b=document.createElement('button'); b.id='emailAdd'; b.type='button'; b.className='lnk'; b.textContent='📧 '+T('addm'); b.onclick=linkSheet; $('settings').appendChild(b); } }).observe($('settings'),{childList:true,subtree:true});
+new MutationObserver(()=>{ if($('settings').childElementCount && !$('emailAdd')){ const b=document.createElement('button'); b.id='emailAdd'; b.type='button'; b.className='lnk'; b.textContent='📧 '+FL('addm'); b.onclick=linkSheet; $('settings').appendChild(b); } }).observe($('settings'),{childList:true,subtree:true});
 /* ---------- QR লগইন ---------- */
 const QR_API=MAIL_API.replace('email/','qr/');
 const qrPost=async(p,b)=>(await fetch(QR_API+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})).json();

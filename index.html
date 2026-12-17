@@ -824,7 +824,7 @@ const notifOn = () => localStorage.getItem('mm_notif_off') !== '1';
    প্রোফাইল/QR লিংক = DAVET_SHARE_BASE + ?u=নম্বর ; অ্যাপ-শেয়ার লিংক = DAVET_SHARE_BASE + ?app=1
    • ফোনে DavetChat থাকলে: লিংকে চাপলে অ্যাপ খুলে সরাসরি সেই চ্যাট (davetchat://u/নম্বর)
    • না থাকলে: APVILO-এর পেজে যায় (সেখান থেকে ইনস্টল), চাইলে ওয়েবেও চালানো যায় */
-var DAVET_SHARE_BASE='https://muminalmujahid1.github.io/davetchat-android/';   // ← এই ওয়েব ঠিকানা আপনার DavetChat ওয়েব পেজের ঠিকানা (pages.yml দিয়ে ডিপ্লয়)
+var DAVET_SHARE_BASE='https://muminalmujahid1.github.io/DavetChat/';   // ← এই ওয়েব ঠিকানা আপনার DavetChat ওয়েব পেজের ঠিকানা (pages.yml দিয়ে ডিপ্লয়)
 var DAVET_STORE='https://muminalmujahid1.github.io/apvilo/', DAVET_PKG='com.davetchat.app';
 function davetIntentUrl(num){
   const path=num?('u/'+num):'app';

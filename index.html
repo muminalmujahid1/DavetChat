@@ -1306,6 +1306,7 @@ function contactList(){
    Android অ্যাপে: অনুমতি নিয়ে ফোনের কন্টাক্ট পড়ে নম্বর মেলানো হয়। কন্টাক্টের তালিকা কোথাও জমা হয় না;
    ফোনে শুধু মেলা বন্ধুদের তালিকা (নাম, নম্বর) রাখা হয়। ওয়েব/PWA-তে (Chrome) বন্ধু বেছে নেওয়ার উপায় আছে। */
 let phoneFriends=null, pfOwner='', csyncBusy=false, csyncQuiet=false;
+const L3=(bn_,en_,ar_)=>({bn:bn_,en:en_,ar:ar_})[window.LANG]||en_;
 const BD_MOBILE=/^01[3-9]\d{8}$/;
 const contactPhone = raw => { const n=norm(String(raw||'')); return BD_MOBILE.test(n)?n:''; };
 function getPF(){
@@ -1334,12 +1335,12 @@ async function finishSync(list){
   try{
     const found=await matchContacts(list);
     phoneFriends=found; pfOwner=me.phone; writeJSON('mm_pfr',{phone:me.phone,at:Date.now(),list:found}); writeJSON('mm_csync',1);
-    if(!csyncQuiet) toast(found.length?('DavetChat-এ '+bn(found.length)+' জন বন্ধু পাওয়া গেছে'):'কন্টাক্টে এখনো কেউ DavetChat-এ নেই');
-  }catch(e){ if(!csyncQuiet) toast('সমস্যা হয়েছে, আবার চেষ্টা করুন'); }
+    if(!csyncQuiet) toast(found.length?L3('DavetChat-এ '+bn(found.length)+' জন বন্ধু পাওয়া গেছে',bn(found.length)+' of your contacts are on DavetChat','يوجد '+bn(found.length)+' من جهات اتصالك على DavetChat'):L3('কন্টাক্টে এখনো কেউ DavetChat-এ নেই','None of your contacts are on DavetChat yet','لا أحد من جهات اتصالك على DavetChat بعد'));
+  }catch(e){ if(!csyncQuiet) toast(L3('সমস্যা হয়েছে, আবার চেষ্টা করুন','Something went wrong, try again','حدث خطأ، حاول مرة أخرى')); }
   csyncBusy=false; csyncQuiet=false; renderContacts();
 }
 window.__davetContacts = async list=>{
-  if(list===null){ csyncBusy=false; csyncQuiet=false; renderContacts(); toast('কন্টাক্ট দেখার অনুমতি দেওয়া হয়নি'); return; }
+  if(list===null){ csyncBusy=false; csyncQuiet=false; renderContacts(); toast(L3('কন্টাক্ট দেখার অনুমতি দেওয়া হয়নি','Contacts permission was not allowed','لم يتم السماح بالوصول إلى جهات الاتصال')); return; }
   await finishSync(list);
 };
 async function startContactSync(){
@@ -1354,26 +1355,33 @@ async function startContactSync(){
     }catch(e){ csyncBusy=false; renderContacts(); }
   }
 }
-// অনুমতি আগেই দেওয়া থাকলে দিনে একবার চুপচাপ নতুন বন্ধু খুঁজে নেয়
+// WhatsApp-এর মতো: লগইনের পর নিজে থেকেই একবার অনুমতি চায়। অনুমতি দিলেই বন্ধুরা কন্টাক্ট ট্যাবে চলে আসে,
+// পরে নতুন বন্ধু চুপচাপ নিজে থেকেই যোগ হয়। "না" বললে ৭ দিনের আগে আর বিরক্ত করে না।
 function autoContactSync(){
   try{
-    NA=window.DavetNative||NA; if(!me||csyncBusy||!NA||!NA.hasContactsPermission||!NA.hasContactsPermission()||!readJSON('mm_csync')) return;
-    const s=readJSON('mm_pfr'); if(s&&s.phone===me.phone&&Date.now()-(s.at||0)<24*3600*1000) return;
-    csyncBusy=true; csyncQuiet=true; NA.requestContacts();
+    NA=window.DavetNative||NA; if(!me||csyncBusy||call||!NA||!NA.requestContacts) return;
+    const s=readJSON('mm_pfr'), mine=!!(s&&s.phone===me.phone);
+    if(NA.hasContactsPermission&&NA.hasContactsPermission()){
+      if(mine&&Date.now()-(s.at||0)<6*3600*1000) return;
+      csyncBusy=true; csyncQuiet=mine; NA.requestContacts(); return;
+    }
+    const asked=readJSON('mm_cask'); if(asked&&Date.now()-asked<7*24*3600*1000) return;
+    writeJSON('mm_cask',Date.now()); csyncBusy=true; csyncQuiet=false; NA.requestContacts();
   }catch(e){}
 }
-setTimeout(autoContactSync,9000); setInterval(autoContactSync,6*3600*1000);
+setTimeout(autoContactSync,4000); setInterval(autoContactSync,20000);
 function syncRowHTML(){
-  if(!(NA&&NA.requestContacts)&&!(navigator.contacts&&navigator.contacts.select)) return '';
+  NA=window.DavetNative||NA; if(NA&&NA.requestContacts) return '';   // Android অ্যাপে আলাদা বাটন নেই, অনুমতি দিলেই নিজে থেকে হয়
+  if(!(navigator.contacts&&navigator.contacts.select)) return '';
   const on=!!readJSON('mm_csync');
-  return `<div class="item" data-sync="1"><div class="av" style="background:var(--grad)">${ic('users')}</div><div class="m"><div class="r1"><b>${on?'ফোনের কন্টাক্ট আবার মেলান':'ফোনের কন্টাক্ট থেকে বন্ধু খুঁজুন'}</b></div><div class="r2"><span class="p">${csyncBusy?'খোঁজা হচ্ছে…':'কন্টাক্টে কে DavetChat ব্যবহার করছেন দেখুন'}</span></div></div></div>`;
+  return `<div class="item" data-sync="1"><div class="av" style="background:var(--grad)">${ic('users')}</div><div class="m"><div class="r1"><b>${on?L3('ফোনের কন্টাক্ট আবার মেলান','Match phone contacts again','مطابقة جهات الاتصال مرة أخرى'):L3('ফোনের কন্টাক্ট থেকে বন্ধু খুঁজুন','Find friends from phone contacts','ابحث عن الأصدقاء من جهات الاتصال')}</b></div><div class="r2"><span class="p">${csyncBusy?L3('খোঁজা হচ্ছে…','Searching…','جارٍ البحث…'):L3('কন্টাক্টে কে DavetChat ব্যবহার করছেন দেখুন','See who in your contacts uses DavetChat','اعرف من يستخدم DavetChat')}</span></div></div></div>`;
 }
 function friendsHTML(qv,qn){
   const have=new Set(contactList().map(x=>x.phone));
   let arr=getPF().filter(x=>!have.has(x.phone));
   if(qv) arr=arr.filter(x=>x.name.toLowerCase().includes(qv)||(qn&&x.phone.includes(qn)));
   if(!arr.length) return '';
-  return `<div class="sech">ফোনের কন্টাক্টে DavetChat-এ আছেন · ${bn(arr.length)}</div>`+arr.map(x=>`<div class="item" data-pf="${x.phone}"><div class="av" style="background:${colorOf(x.phone)}">${esc(x.name[0]||'?')}</div><div class="m"><div class="r1"><b>${esc(x.name)}</b></div><div class="r2"><span class="p">${esc(x.about||x.phone)}</span></div></div></div>`).join('');
+  return `<div class="sech">${L3('ফোনের কন্টাক্টে DavetChat-এ আছেন','Your contacts on DavetChat','جهات اتصالك على DavetChat')} · ${bn(arr.length)}</div>`+arr.map(x=>`<div class="item" data-pf="${x.phone}"><div class="av" style="background:${colorOf(x.phone)}">${esc(x.name[0]||'?')}</div><div class="m"><div class="r1"><b>${esc(x.name)}</b></div><div class="r2"><span class="p">${esc(x.about||x.phone)}</span></div></div></div>`).join('');
 }
 function renderContacts(){
   const L=$('plist'), qv=$('q').value.trim().toLowerCase(), qn=norm(qv);

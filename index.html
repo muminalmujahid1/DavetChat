@@ -517,6 +517,11 @@ h1,h2,h3,b,.btn,.chead .who b,#settings .sh h2,.top h2,#callui h2,#callui .cbox 
 #verify a.btn{display:block;text-decoration:none;text-align:center}
 #verify .vst{min-height:20px;margin-top:12px;font-size:13.5px;color:var(--sub);line-height:1.6}
 #verify .vlogout{margin-top:14px;color:var(--danger);font-weight:600;padding:8px}
+
+/* কলের নিচের বাটনে লেখা */
+#callui #cctl{padding-bottom:30px}#callui #cctl .cb{position:relative;overflow:visible}
+#callui #cctl .cb::after{content:attr(data-l);position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);font-size:11px;font-weight:600;white-space:nowrap;color:#fff;opacity:.85;letter-spacing:0}
+#callui #lvid{touch-action:none;cursor:grab;transition:left .25s,top .25s}#callui #lvid.drag{transition:none;cursor:grabbing}
 </style>
 </head>
 <body>
@@ -2146,6 +2151,9 @@ const DEFAULT_ICE = [
 let iceCache=null;
 async function getIce(){
   if(iceCache) return iceCache;
+  try{ const u=auth.currentUser; if(u){ const ctl=new AbortController(); setTimeout(()=>ctl.abort(),4000);
+      const r=await fetch(MAIL_API.replace('/auth/email/','/turn/ice'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken:await u.getIdToken()}),signal:ctl.signal});
+      const j=await r.json(); if(j.ok&&j.iceServers&&j.iceServers.length){ iceCache=j.iceServers; setTimeout(()=>iceCache=null,10*60*1000); return j.iceServers; } } }catch(e){ console.warn('own TURN failed',e); }
   if(TURN_CFG.app && TURN_CFG.key){
     try{ const ctl=new AbortController(); setTimeout(()=>ctl.abort(),4000);
       const r=await fetch(`https://${TURN_CFG.app}.metered.live/api/v1/turn/credentials?apiKey=${TURN_CFG.key}`,{signal:ctl.signal});
@@ -2204,6 +2212,18 @@ function watchRemote(ctx){
     dark=on?0:dark+1; if(on||dark>=2) $('callui').classList.toggle('rv',on);
   },600);
 }
+
+/* কলের লেবেল ও নিজের ছোট ভিডিও টেনে সরানো */
+const CLB={cmute:['মিউট','Mute','كتم'],ccam:['ক্যামেরা','Camera','الكاميرا'],cflip:['ঘোরান','Flip','قلب'],cvol:['সাউন্ড','Sound','الصوت'],cend:['কাটুন','End','إنهاء']};
+function setCtlLabels(){ const i=({bn:0,ar:2})[window.LANG]??1; for(const k in CLB){ const b=$(k); if(b) b.dataset.l=CLB[k][i]; } }
+setCtlLabels();
+(function(){ const l=$('lvid'); let sx,sy,ox,oy,mv=false;
+  l.addEventListener('pointerdown',e=>{ const r=l.getBoundingClientRect(); sx=e.clientX; sy=e.clientY; ox=r.left; oy=r.top; mv=true; l.setPointerCapture(e.pointerId); l.classList.add('drag'); });
+  l.addEventListener('pointermove',e=>{ if(!mv) return; l.style.right='auto'; l.style.left=(ox+e.clientX-sx)+'px'; l.style.top=(oy+e.clientY-sy)+'px'; });
+  const end=()=>{ if(!mv) return; mv=false; l.classList.remove('drag'); const r=l.getBoundingClientRect(), W=innerWidth, H=innerHeight, m=14;
+    const left=(r.left+r.width/2)<W/2, top=(r.top+r.height/2)<H/2;
+    l.style.left=(left?m:W-r.width-m)+'px'; l.style.top=(top?m+(parseInt(getComputedStyle(document.documentElement).getPropertyValue('--sat'))||0):H-r.height-170)+'px'; };
+  l.addEventListener('pointerup',end); l.addEventListener('pointercancel',end); })();
 function attachLocal(ctx){ if(ctx.type==='video'){ const l=$('lvid'); l.srcObject=ctx.local; l.play?.().catch(()=>{}); } }
 function attachRemote(ctx){ const el=ctx.type==='video'?$('rvid'):$('raud'); if(el.srcObject!==ctx.remote) el.srcObject=ctx.remote; applyVol(); el.play?.().catch(()=>{}); if(ctx.type==='video'&&!ctx.rvT) watchRemote(ctx); }
 

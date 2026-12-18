@@ -35,12 +35,15 @@
     return s;
   }
 
+  // শুধু আসল ইনস্টল চিনতে হবে। Messenger/Facebook/WhatsApp-এর ভেতরের ব্রাউজারও
+  // WebView, তাই "; wv)" দিয়ে APK চেনা যায় না (লিংকে ঢুকলেই ভুলে গোনা হতো)।
   function detectSource() {
     try {
+      // Android অ্যাপের (APK) ভেতরে: Capacitor বা DavetNative শুধু আসল অ্যাপেই থাকে
       if (window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()) return 'apk';
-      // Android WebView (APK-র ভেতরের ব্রাউজার) চেনার দ্বিতীয় উপায়
-      if (/Android/i.test(navigator.userAgent) && /; wv\)/.test(navigator.userAgent)) return 'apk';
-      if (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches)) return 'pwa';
+      if (window.DavetNative) return 'apk';
+      // হোম স্ক্রিনে ইনস্টল করা অ্যাপ (PWA)
+      if (window.matchMedia && matchMedia('(display-mode: standalone)').matches) return 'pwa';
       if (window.navigator.standalone === true) return 'pwa';
     } catch (e) {}
     return 'web';

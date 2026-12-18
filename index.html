@@ -710,7 +710,7 @@ h1,h2,h3,b,.btn,.chead .who b,#settings .sh h2,.top h2,#callui h2,#callui .cbox 
    ============================================================ */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, updateDoc, addDoc, collection, query, where, orderBy, limit, onSnapshot, getDocs, arrayUnion, arrayRemove, increment, deleteField, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, updateDoc, addDoc, collection, query, where, orderBy, limit, onSnapshot, getDocs, documentId, arrayUnion, arrayRemove, increment, deleteField, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyBHV2ml0ph5AdICrtBOxP5d5TqwaDqMRBY",
@@ -1302,18 +1302,95 @@ function contactList(){
   chats.forEach(c=>{ if(isG(c)) return; const o=other(c); const pr=presence[o.phone]; m.set(o.phone,{phone:o.phone,name:(pr&&pr.name)||o.name,about:(pr&&pr.about)||'',chatId:c.id}); });
   return [...m.values()].sort((a,b)=>a.name.localeCompare(b.name,'bn'));
 }
+/* ---------- ফোনের কন্টাক্টে যারা DavetChat ব্যবহার করছেন (WhatsApp-এর মতো) ----------
+   Android অ্যাপে: অনুমতি নিয়ে ফোনের কন্টাক্ট পড়ে নম্বর মেলানো হয়। কন্টাক্টের তালিকা কোথাও জমা হয় না;
+   ফোনে শুধু মেলা বন্ধুদের তালিকা (নাম, নম্বর) রাখা হয়। ওয়েব/PWA-তে (Chrome) বন্ধু বেছে নেওয়ার উপায় আছে। */
+let phoneFriends=null, pfOwner='', csyncBusy=false, csyncQuiet=false;
+const BD_MOBILE=/^01[3-9]\d{8}$/;
+const contactPhone = raw => { const n=norm(String(raw||'')); return BD_MOBILE.test(n)?n:''; };
+function getPF(){
+  if(phoneFriends===null||pfOwner!==(me&&me.phone)){ const s=readJSON('mm_pfr'); pfOwner=me?me.phone:''; phoneFriends=(s&&me&&s.phone===me.phone&&Array.isArray(s.list))?s.list:[]; }
+  return phoneFriends;
+}
+async function matchContacts(list){
+  const names=new Map();
+  (list||[]).forEach(c=>{ const p=contactPhone(c.p); if(p&&p!==me.phone&&!names.has(p)) names.set(p,String(c.n||'').trim()); });
+  const phones=[...names.keys()], found=[];
+  const add=(p,d)=>found.push({phone:p,name:names.get(p)||d.name||p,about:d.about||''});
+  try{
+    for(let i=0;i<phones.length;i+=30){
+      const snap=await getDocs(query(collection(db,'users'),where(documentId(),'in',phones.slice(i,i+30))));
+      snap.forEach(x=>add(x.id,x.data()));
+    }
+  }catch(e){   // তালিকা-খোঁজা বন্ধ থাকলে একটা একটা করে দেখি (সর্বোচ্চ ৬০০টি)
+    found.length=0; const rest=phones.slice(0,600); let i=0;
+    const run=async()=>{ while(i<rest.length){ const p=rest[i++]; try{ const s=await getDoc(doc(db,'users',p)); if(s.exists()) add(p,s.data()); }catch(_){} } };
+    await Promise.all(Array.from({length:8},run));
+  }
+  return found.sort((a,b)=>a.name.localeCompare(b.name,'bn'));
+}
+async function finishSync(list){
+  csyncBusy=true;
+  try{
+    const found=await matchContacts(list);
+    phoneFriends=found; pfOwner=me.phone; writeJSON('mm_pfr',{phone:me.phone,at:Date.now(),list:found}); writeJSON('mm_csync',1);
+    if(!csyncQuiet) toast(found.length?('DavetChat-এ '+bn(found.length)+' জন বন্ধু পাওয়া গেছে'):'কন্টাক্টে এখনো কেউ DavetChat-এ নেই');
+  }catch(e){ if(!csyncQuiet) toast('সমস্যা হয়েছে, আবার চেষ্টা করুন'); }
+  csyncBusy=false; csyncQuiet=false; renderContacts();
+}
+window.__davetContacts = async list=>{
+  if(list===null){ csyncBusy=false; csyncQuiet=false; renderContacts(); toast('কন্টাক্ট দেখার অনুমতি দেওয়া হয়নি'); return; }
+  await finishSync(list);
+};
+async function startContactSync(){
+  if(csyncBusy||!me) return;
+  NA=window.DavetNative||NA;
+  if(NA&&NA.requestContacts){ csyncBusy=true; renderContacts(); NA.requestContacts(); return; }
+  if(navigator.contacts&&navigator.contacts.select){
+    try{
+      const pick=await navigator.contacts.select(['name','tel'],{multiple:true});
+      csyncBusy=true; renderContacts();
+      await finishSync(pick.flatMap(c=>(c.tel||[]).map(t=>({n:(c.name&&c.name[0])||'',p:t}))));
+    }catch(e){ csyncBusy=false; renderContacts(); }
+  }
+}
+// অনুমতি আগেই দেওয়া থাকলে দিনে একবার চুপচাপ নতুন বন্ধু খুঁজে নেয়
+function autoContactSync(){
+  try{
+    NA=window.DavetNative||NA; if(!me||csyncBusy||!NA||!NA.hasContactsPermission||!NA.hasContactsPermission()||!readJSON('mm_csync')) return;
+    const s=readJSON('mm_pfr'); if(s&&s.phone===me.phone&&Date.now()-(s.at||0)<24*3600*1000) return;
+    csyncBusy=true; csyncQuiet=true; NA.requestContacts();
+  }catch(e){}
+}
+setTimeout(autoContactSync,9000); setInterval(autoContactSync,6*3600*1000);
+function syncRowHTML(){
+  if(!(NA&&NA.requestContacts)&&!(navigator.contacts&&navigator.contacts.select)) return '';
+  const on=!!readJSON('mm_csync');
+  return `<div class="item" data-sync="1"><div class="av" style="background:var(--grad)">${ic('users')}</div><div class="m"><div class="r1"><b>${on?'ফোনের কন্টাক্ট আবার মেলান':'ফোনের কন্টাক্ট থেকে বন্ধু খুঁজুন'}</b></div><div class="r2"><span class="p">${csyncBusy?'খোঁজা হচ্ছে…':'কন্টাক্টে কে DavetChat ব্যবহার করছেন দেখুন'}</span></div></div></div>`;
+}
+function friendsHTML(qv,qn){
+  const have=new Set(contactList().map(x=>x.phone));
+  let arr=getPF().filter(x=>!have.has(x.phone));
+  if(qv) arr=arr.filter(x=>x.name.toLowerCase().includes(qv)||(qn&&x.phone.includes(qn)));
+  if(!arr.length) return '';
+  return `<div class="sech">ফোনের কন্টাক্টে DavetChat-এ আছেন · ${bn(arr.length)}</div>`+arr.map(x=>`<div class="item" data-pf="${x.phone}"><div class="av" style="background:${colorOf(x.phone)}">${esc(x.name[0]||'?')}</div><div class="m"><div class="r1"><b>${esc(x.name)}</b></div><div class="r2"><span class="p">${esc(x.about||x.phone)}</span></div></div></div>`).join('');
+}
 function renderContacts(){
   const L=$('plist'), qv=$('q').value.trim().toLowerCase(), qn=norm(qv);
   let arr=contactList(); if(qv) arr=arr.filter(x=>x.name.toLowerCase().includes(qv)||(qn&&x.phone.includes(qn)));
   let html=`<div class="item" data-addc="1"><div class="av" style="background:var(--grad)">${ic('plus')}</div><div class="m"><div class="r1"><b>নতুন কন্টাক্ট</b></div><div class="r2"><span class="p">মোবাইল নম্বর দিয়ে যোগ করুন</span></div></div></div>`;
+  html+=syncRowHTML();
   if(!arr.length) html+= qv?'<div class="empty">কিছু পাওয়া যায়নি</div>':'<div class="empty"><div class="big">👥</div>এখনো কোনো কন্টাক্ট নেই।</div>';
   else html+=`<div class="sech">${bn(arr.length)}টি কন্টাক্ট</div>`+arr.map(x=>`<div class="item" data-chat="${x.chatId}" data-ph="${x.phone}"><div class="av" style="background:${colorOf(x.phone)}">${esc(x.name[0]||'?')}${isOnline(presence[x.phone])?'<span class="dot"></span>':''}</div>
       <div class="m"><div class="r1"><b>${esc(x.name)}</b></div><div class="r2"><span class="p">${esc(x.about||x.phone)}</span>
       <span style="display:flex;gap:0"><button class="ib cbtn" data-call="audio" aria-label="অডিও কল">${ic('phone')}</button><button class="ib cbtn" data-call="video" aria-label="ভিডিও কল">${ic('video')}</button></span></div></div></div>`).join('');
+  html+=friendsHTML(qv,qn);
   if(L._sig===html) return; L._sig=html; L.innerHTML=html;
 }
 $('plist').addEventListener('click',e=>{ const it=e.target.closest('.item'); if(!it) return;
   if(it.dataset.addc){ newChatSheet(); return; }
+  if(it.dataset.sync){ startContactSync(); return; }
+  if(it.dataset.pf){ startChatWith(it.dataset.pf); return; }
   const b=e.target.closest('[data-call]'); if(b){ callBack(it.dataset.ph,b.dataset.call,it.dataset.chat); return; }
   const c=chats.find(x=>x.id===it.dataset.chat); if(c) openChat(c); });
 
@@ -1461,14 +1538,14 @@ async function copyText(t){
 }
 
 /* ---------- অ্যাপ আপডেট (APVILO) ---------- */
-const STORE_API="https://muminappstore.muminalmujahid21.workers.dev/api/apps", STORE_URL="https://muminalmujahid1.github.io/apvilo/";
+const STORE_API="https://muminappstore.muminalmujahid21.workers.dev/api/apps", STORE_URL="https://muminalmujahid1.github.io/apvilo/", STORE_APP_ID=7;   // 7 = স্টোরে DavitChat-এর ID
 function verCmp(a,b){ const x=String(a).split('.').map(n=>parseInt(n)||0), y=String(b).split('.').map(n=>parseInt(n)||0); for(let i=0;i<Math.max(x.length,y.length);i++){ const d=(x[i]||0)-(y[i]||0); if(d) return d>0?1:-1; } return 0; }
 async function checkUpdate(){
   try{
     NA=window.DavetNative||NA; if(!NA||!NA.getVersion) return;           // শুধু Android অ্যাপে
     const cur=NA.getVersion()||'1.0.0';
     const r=await fetch(STORE_API,{cache:'no-store'}); if(!r.ok) return;
-    const d=await r.json(); const app=(d.apps||[]).find(a=>/davet/i.test(a.name||'')); if(!app||!app.version) return;
+    const d=await r.json(); const app=(d.apps||[]).find(a=>Number(a.id)===STORE_APP_ID||/dav[ei]t/i.test(a.name||'')); if(!app||!app.version) return;
     if(verCmp(app.version,cur)<=0) return;
     let skip=''; try{ skip=localStorage.getItem('mm_upd_skip')||''; }catch(e){}
     if(skip===String(app.version)) return;
@@ -1481,7 +1558,7 @@ function showUpdateBar(v){
   b.style.cssText='position:fixed;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top));z-index:300;background:#1c1b29;color:#fff;border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:14px';
   b.innerHTML='<div style="flex:1;line-height:1.4"><b>নতুন আপডেট এসেছে</b><br><span style="opacity:.75">DavetChat '+esc(String(v))+'</span></div><button id="updgo" style="background:linear-gradient(135deg,#6b4cf6,#14b8a6);color:#fff;border-radius:12px;padding:9px 14px;font-weight:700">আপডেট করুন</button><button id="updx" style="color:#fff;opacity:.7;padding:6px 8px;font-size:18px">✕</button>';
   document.body.appendChild(b);
-  $('updgo').onclick=()=>{ try{ if(NA&&NA.openUrl) NA.openUrl(STORE_URL); else window.open(STORE_URL,'_blank'); }catch(e){} b.remove(); };
+  $('updgo').onclick=()=>{ try{ if(NA&&NA.openStore) NA.openStore(STORE_URL); else if(NA&&NA.openUrl) NA.openUrl(STORE_URL); else window.open(STORE_URL,'_blank'); }catch(e){} b.remove(); };
   $('updx').onclick=()=>{ try{ localStorage.setItem('mm_upd_skip',String(v)); }catch(e){} b.remove(); };
 }
 setTimeout(checkUpdate,6000); setInterval(checkUpdate,6*3600*1000);

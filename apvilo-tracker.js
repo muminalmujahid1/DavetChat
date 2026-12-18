@@ -5,7 +5,9 @@
  *   <script src="apvilo-tracker.js" data-app="mumin-ai"></script>
  *
  * data-app হলো অ্যাপের আইডি, স্টোরের app.js-এর `id`-এর সাথে হুবহু মিলতে হবে।
- * প্রথমবার অ্যাপ খুললে একবারই গোনা হয়। কোনো ব্যক্তিগত তথ্য নেওয়া হয় না,
+ * শুধু আসল ইনস্টল গোনা হয়: Android অ্যাপ (APK) বা হোম স্ক্রিনে ইনস্টল করা অ্যাপ (PWA)।
+ * কেউ ব্রাউজারে সাইট দেখলে বা ওয়েব ভার্সন খুললে গোনা হয় না।
+ * ইনস্টল করা অ্যাপ প্রথমবার খুললে একবারই গোনা হয়। কোনো ব্যক্তিগত তথ্য নেওয়া হয় না,
  * শুধু একটা র‍্যান্ডম ID।
  */
 (function () {
@@ -36,7 +38,10 @@
   function detectSource() {
     try {
       if (window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()) return 'apk';
-      if (window.matchMedia && matchMedia('(display-mode: standalone)').matches) return 'pwa';
+      // Android WebView (APK-র ভেতরের ব্রাউজার) চেনার দ্বিতীয় উপায়
+      if (/Android/i.test(navigator.userAgent) && /; wv\)/.test(navigator.userAgent)) return 'apk';
+      if (window.matchMedia && (matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches)) return 'pwa';
+      if (window.navigator.standalone === true) return 'pwa';
     } catch (e) {}
     return 'web';
   }
@@ -44,6 +49,10 @@
   async function track() {
     var doneKey = 'apvilo_counted_' + APP_ID;
     if (get(doneKey)) return;
+
+    // সাধারণ ব্রাউজারে দেখলে গোনা হবে না (শুধু ইনস্টল করা অ্যাপে গোনা হবে)
+    var source = detectSource();
+    if (source === 'web') return;
 
     var uid = get('apvilo_uid');
     if (!uid) { uid = makeId(); set('apvilo_uid', uid); }
@@ -58,7 +67,7 @@
       var batch = fsMod.writeBatch(db);
       batch.set(fsMod.doc(db, 'installs', installId), {
         appId: APP_ID,
-        source: detectSource(),
+        source: source,
         createdAt: fsMod.serverTimestamp()
       });
       batch.set(fsMod.doc(db, 'apps', APP_ID), {

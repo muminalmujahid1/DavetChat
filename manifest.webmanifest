@@ -4,7 +4,7 @@
   "description": "প্রিয়জনের সাথে নিরাপদে চ্যাট করুন",
   "lang": "bn",
   "id": "./",
-  "start_url": "./",
+  "start_url": "./app.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#000624",

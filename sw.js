@@ -1,4 +1,4 @@
-const CACHE = 'davetchat-v12';
+const CACHE = 'davetchat-v13';
 const LIB = 'davetchat-lib-v1'; // Firebase লাইব্রেরি ও ফন্ট (ঠিকানা না বদলালে একই থাকে)
 const SHELL = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'badge-96.png'];
 const SDK = ['app', 'auth', 'firestore'].map(n => 'https://www.gstatic.com/firebasejs/10.12.2/firebase-' + n + '.js');
@@ -34,8 +34,9 @@ self.addEventListener('fetch', e => {
 
   // মূল পাতা: আগে নেট থেকে নতুনটা; ৩ সেকেন্ডে না পেলে বা নেট না থাকলে ফোনের কপি। বাকি ফাইল: আগে ফোনের কপি
   const root = new URL('./', self.registration.scope).pathname;
-  const isHome = r.mode === 'navigate' && (u.pathname === root || u.pathname === root + 'index.html');
-  const key = isHome ? './' : r.url;
+  const isApp = u.pathname === root + 'app.html';
+  const isHome = r.mode === 'navigate' && (u.pathname === root || u.pathname === root + 'index.html' || isApp);
+  const key = isHome ? (isApp ? './app.html' : './') : r.url;
   const fresh = update(CACHE, key, r.url, { cache: 'no-cache' });
   e.waitUntil(fresh.catch(() => {}));
   if (isHome) {

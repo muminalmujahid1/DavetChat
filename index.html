@@ -3,8 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <script>/* ওয়েবে প্রথমবার এলে পরিচিতি পাতা; অ্যাপ, শেয়ার লিংক ও আগের ওয়েব ইউজার বাদ */
-(function(){try{if(location.search.indexOf('web=1')>-1){localStorage.setItem('mm_web','1');return;}
-if(location.hostname.slice(-9)==='github.io'&&!location.search&&!location.hash&&!window.DavetNative&&!matchMedia('(display-mode: standalone)').matches&&!localStorage.getItem('mm_web'))location.replace('home.html');}catch(e){}})();</script>
+/* কোনো আলাদা হোম পেজ নেই: এই ঠিকানা সরাসরি DavetChat-ই খোলে */</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="format-detection" content="telephone=no">
@@ -850,10 +849,8 @@ function davetLanding(num){
     +'<p style="margin:0 0 8px;color:#5b5a6e;font-size:14px;line-height:1.6">'+(num?'আপনাকে DavetChat-এ চ্যাট করার জন্য আমন্ত্রণ জানানো হয়েছে।':'মুসলমানদের নিজস্ব চ্যাট ও কল অ্যাপ — ফ্রিতে চ্যাট ও কল করুন।')+'</p>'
     +(android?'<a id="dvopen" href="'+davetIntentUrl(num)+'" style="'+btn+';background:linear-gradient(135deg,#6b4cf6,#14b8a6);color:#fff">DavetChat অ্যাপে খুলুন</a>':'')
     +'<a id="dvstore" href="'+DAVET_STORE+'" style="'+btn+';background:#f0eefc;color:#4a35c9">অ্যাপ ইনস্টল করুন</a>'
-    +'<button id="dvweb" style="'+btn+';background:transparent;color:#5b5a6e;font-weight:600">ওয়েবে চালিয়ে যান</button>'
     +'</div>';
   document.body.appendChild(d);
-  document.getElementById('dvweb').onclick=()=>{ d.remove(); try{ if(num&&window.__davetOpenProfile) window.__davetOpenProfile(num); }catch(e){} };
   /* Android Chrome-এ নিজে থেকেই অ্যাপ খুলতে চেষ্টা; অ্যাপ না থাকলে Chrome নিজেই APVILO-এ নিয়ে যাবে */
   if(android){
     let stay=false; const keep=()=>{ stay=true; };
@@ -869,7 +866,7 @@ try{
   const standalone=matchMedia('(display-mode:standalone)').matches||navigator.standalone===true;
   if(qu&&(inWV||standalone)){ localStorage.setItem('mm_pending_u',qu); }   // অ্যাপের ভেতরে/ইনস্টল করা PWA: লগইনের পর সেই চ্যাট খুলবে
   if(qu||qa) history.replaceState(null,'',location.pathname);
-  if(!inWV&&!standalone&&(qu||qa)){ if(qu) localStorage.setItem('mm_pending_u',qu); davetLanding(qu); }
+  if(!inWV&&!standalone&&(qu||qa)){ if(qu) localStorage.setItem('mm_pending_u',qu); if(/Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent)) davetLanding(qu); }
 }catch(e){}
 const isG = c => !!(c && c.isGroup);
 const other = c => { if(c.isGroup) return {phone:c.id,name:c.groupName||'গ্রুপ',group:true}; const p=c.participants.find(x=>x!==me.phone); return {phone:p,name:(c.names&&c.names[p])||p}; };
@@ -1024,6 +1021,7 @@ async function loadProfile(phone){
 function showApp(){ $('splash').classList.add('hidden'); $('auth').classList.add('hidden'); $('app').classList.remove('hidden'); }
 
 const handleUser = async user=>{
+  if(user){ qrRun++; if(webBlocked()&&isMobileUA()){ signOut(auth).catch(()=>{}); return; } }
   if(!user){ dropCache(); teardown(); $('splash').classList.add('hidden'); $('app').classList.add('hidden'); $('auth').classList.remove('hidden'); return; }
   const phone=user.email.split('@')[0];
   const saved=readJSON('mm_me');
@@ -1511,7 +1509,7 @@ function refreshSettings(){
       ${inst?`<button class="mi" id="setins"><span>${ic('install')}</span><div class="tx">অ্যাপ ইনস্টল করুন<small>ফোনের হোম স্ক্রিনে যোগ করুন</small></div>${ic('chev')}</button>`:''}
     </div>
     <div class="sec"><button class="mi dg" id="setout"><span>${ic('logout')}</span><div class="tx">লগআউট</div></button></div>
-    <p class="ver">DavetChat · v2.3</p></div>`;
+    <p class="ver">DavetChat${(()=>{ try{ return window.DavetNative&&DavetNative.getVersion?' · v'+DavetNative.getVersion():''; }catch(e){ return ''; } })()}</p></div>`;
   $('setback').onclick=()=>closeSettings();
   $('setedit').onclick=profileSheet; $('setpc').onclick=()=>qrScan(); $('setqr').onclick=qrSheet;
   $('setshp').onclick=()=>shareLink('DavetChat',`${me.name} — DavetChat-এ আমাকে যোগ করুন:`,profileLink());
@@ -2150,6 +2148,7 @@ function mailBoxes(box,base,done,err){
 let F={};
 function step(s){
   say('');
+  if(webBlocked()){ gateScreen(); return; }
   const back=`<button type="button" class="ib" id="f_back" aria-label="Back" style="margin:0 0 8px">${ic('back')}</button>`, methods=fbtn('f_sms',FL('sms'))+fbtn('f_em',FL('mail'),'btn ghost')+'<div id="f_box"></div>';
   flow.innerHTML = s==='num' ? fin('f_num','num','tel')+fbtn('f_next',FL('next'))
     : back+`<p class="anote">${F.phone}</p>`+({
@@ -2172,6 +2171,38 @@ function step(s){
   on('f_em',()=>mailBoxes(G('f_box'),async()=>({purpose:F.purpose,phone:F.phone,password:F.pw}),async()=>{
     if(F.purpose==='signup'){ try{ localStorage.setItem('mm_pendname',F.name); }catch(e){} }
     await signInWithEmailAndPassword(auth,emailOf(F.phone),F.pw); },say));
+}
+/* ---------- ব্রাউজারে সরাসরি লগইন বন্ধ ----------
+   • Android অ্যাপ (APK) বা হোম স্ক্রিনে ইনস্টল করা অ্যাপে আগের মতোই চলবে।
+   • কম্পিউটারের ব্রাউজারে শুধু QR কোড আসবে (ফোনের অ্যাপ দিয়ে স্ক্যান করলে লগইন হবে)।
+   • ফোনের ব্রাউজারে লগইন নেই, শুধু অ্যাপ ইনস্টলের বার্তা। */
+const isNativeApp=()=>!!(window.DavetNative||(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()));
+const isStandaloneApp=()=>{ try{ return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true; }catch(e){ return false; } };
+const webBlocked=()=>!isNativeApp()&&!isStandaloneApp();
+const isMobileUA=()=>/Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+let qrRun=0;
+function gateScreen(){
+  qrRun++;
+  if(isMobileUA()){   // ফোনের ব্রাউজার: অ্যাপ থাকলে অ্যাপ খুলবে, না থাকলে APVILO-তে ইনস্টল
+    if(!document.getElementById('dvland')) davetLanding('');
+  } else qrInline();   // কম্পিউটার: সরাসরি QR লগইন
+}
+async function qrInline(){
+  const my=++qrRun;
+  while(my===qrRun){
+    const secret=toHex(crypto.getRandomValues(new Uint8Array(32))), id=toHex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(secret)));
+    const q=qrcode(0,'M'); q.addData('davetqr:'+id); q.make();
+    if(my!==qrRun) return;
+    card.style.maxWidth='780px';
+    flow.innerHTML=`<h3 style="text-align:center">${L3('QR কোড দিয়ে লগইন করুন','Log in with QR code','سجّل الدخول برمز QR')}</h3><div style="display:flex;flex-wrap:wrap;gap:28px;align-items:center;justify-content:center"><div style="width:240px;max-width:100%;background:#fff;padding:14px;border-radius:12px;flex:none">${q.createSvgTag({cellSize:4,margin:0,scalable:true})}</div>
+      <div style="flex:1;min-width:230px"><p class="anote" style="text-align:left;line-height:2.1;font-size:15px"><b>${L3('কীভাবে লগইন করবেন','How to log in','كيف تسجّل الدخول')}</b><br>${L3('১. ফোনে DavetChat অ্যাপ খুলুন<br>২. সেটিংস → কম্পিউটার লিংক করুন চাপুন<br>৩. ফোনের ক্যামেরা এই QR কোডে ধরুন<br>৪. "লিংক করুন" চাপলেই এখানে লগইন হয়ে যাবে','1. Open the DavetChat app on your phone<br>2. Tap Settings → Link a computer<br>3. Point your phone at this QR code<br>4. Tap "Link this computer" and you are logged in here','١. افتح تطبيق DavetChat على هاتفك<br>٢. اضغط الإعدادات ← ربط كمبيوتر<br>٣. وجّه الكاميرا إلى رمز QR هذا<br>٤. اضغط «ربط» وسيتم تسجيل دخولك هنا')}</p></div></div>
+      <p style="text-align:center;margin:18px 0 0"><a class="btn" href="${STORE_URL}" style="display:inline-block;text-decoration:none">${L3('Android অ্যাপ ডাউনলোড করুন','Download the Android app','نزّل تطبيق أندرويد')}</a></p>`;
+    for(let n=0;n<48&&my===qrRun;n++){
+      await new Promise(r=>setTimeout(r,2500)); if(my!==qrRun) return;
+      try{ const r=await qrPost('poll',{secret});
+        if(r.ok){ const m=await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js'); await m.signInWithCustomToken(auth,r.token); return; } }catch(e){ console.warn(e); }
+    }
+  }
 }
 onAuthStateChanged(auth,u=>{ if(!u) step('num'); });
 function linkSheet(){

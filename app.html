@@ -822,7 +822,7 @@ let me = null;              // {phone,name,about}
 let chats = [];             // চ্যাট লিস্ট
 let cur = null;             // খোলা চ্যাট
 let msgsAll = [];           // খোলা চ্যাটের মেসেজ
-let msgLimit = 80;
+let msgLimit = 40;
 let unsubChats=null, unsubMsgs=null, unsubPeer=null;
 let peer = null;            // অপরজনের প্রোফাইল
 let replyTo = null, editing = null;
@@ -1058,14 +1058,15 @@ function teardown(){
 
 /* ---------------- প্রেজেন্স (অনলাইন/শেষ দেখা) ---------------- */
 let hb=null;
-const setPresence = on => { if(!me) return; updateDoc(doc(db,'users',me.phone),{online:on,lastSeen:ts_()}).catch(()=>{}); };
+let lastPres=0, lastPresOn=null;   // খরচ কমাতে: একই অবস্থা ১ মিনিটের মধ্যে বারবার লেখা হয় না
+const setPresence = on => { if(!me) return; const t=Date.now(); if(on&&lastPresOn===true&&t-lastPres<60000) return; lastPres=t; lastPresOn=on; updateDoc(doc(db,'users',me.phone),{online:on,lastSeen:ts_()}).catch(()=>{}); };
 /* অনলাইন মানে ফোনে নেট চালু ও অ্যাপ চালু: অন্য অ্যাপে গেলেও "অ্যাক্টিভ" থাকবে। অফলাইন হবে শুধু অ্যাপ বন্ধ হলে বা নেট না থাকলে (হার্টবিট থামলে) */
 document.addEventListener('visibilitychange',()=>{ if(!me) return; setPresence(true); if(!document.hidden && cur) markRead(); });
 addEventListener('online',()=>{ if(me) setPresence(true); });
 addEventListener('pagehide',()=>setPresence(false));
 
 function startSession(){
-  setPresence(true); clearInterval(hb); hb=setInterval(()=>{ if(navigator.onLine!==false) setPresence(true); },20000);
+  setPresence(true); clearInterval(hb); hb=setInterval(()=>{ if(navigator.onLine!==false) setPresence(true); },120000);
   unsubChats = onSnapshot(query(collection(db,'chats'),where('participants','array-contains',me.phone)), onChats, e=>console.warn(e));
   setupBanner(); watchCalls(); registerPush();
   const pu=localStorage.getItem('mm_pending_u');
@@ -1171,7 +1172,7 @@ function setPeerData(p,data){ const prev=presence[p];
   if(data) data._seen=(prev&&prev.lastSeen===data.lastSeen&&prev.online===data.online)?prev._seen:Date.now();
   presence[p]=data; }
 /* অনলাইন = অপরজনের হার্টবিট গত ৫০ সেকেন্ডে বদলেছে (ফোনের ঘড়ি ভুল হলেও কাজ করবে) */
-const isOnline = u => !!(u && u.online && Date.now()-(u._seen||0) < 90000);   // ব্যাকগ্রাউন্ডে ব্রাউজার টাইমার ধীর করলেও অ্যাক্টিভ থাকে
+const isOnline = u => !!(u && u.online && Date.now()-(u._seen||0) < 200000);   // ব্যাকগ্রাউন্ডে ব্রাউজার টাইমার ধীর করলেও অ্যাক্টিভ থাকে
 function watchPeers(){ chats.forEach(c=>{ if(isG(c)) return; const p=other(c).phone; if(peerSubs[p]) return;
   peerSubs[p]=onSnapshot(doc(db,'users',p),s=>{ setPeerData(p,s.exists()?s.data():null);
     if(cur&&other(cur).phone===p){ peer=presence[p]; renderHead(); } renderList(); },()=>{}); }); }
@@ -1252,12 +1253,12 @@ document.querySelectorAll('#bnav .nv').forEach(b=>b.onclick=()=>{ if(tab!==b.dat
 /* ---- কল হিস্টোরি (চ্যাটের কল-মেসেজ থেকে) ---- */
 async function loadCallLog(force){
   if(!me||callLogBusy) return;
-  if(!force && Date.now()-callLogAt<15000){ renderCalls(); return; }
+  if(!force && Date.now()-callLogAt<300000){ renderCalls(); return; }
   callLogBusy=true;
   try{
     const arr=[];
-    await Promise.all(chats.filter(c=>!isG(c)).slice(0,40).map(async c=>{
-      try{ const s=await getDocs(query(collection(db,'chats',c.id,'messages'),orderBy('ts','desc'),limit(40)));
+    await Promise.all(chats.filter(c=>!isG(c)).slice(0,15).map(async c=>{
+      try{ const s=await getDocs(query(collection(db,'chats',c.id,'messages'),orderBy('ts','desc'),limit(25)));
         s.forEach(d=>{ const m=d.data(); if(m.type==='call') arr.push({key:c.id+'/'+d.id,chatId:c.id,phone:other(c).phone,from:m.from,ts:m.ts||0,type:m.callType,result:m.result,dur:m.dur||0}); });
       }catch(e){ console.warn(e); } }));
     arr.sort((a,b)=>b.ts-a.ts); callLog=arr.slice(0,150); callLogAt=Date.now();
@@ -1656,7 +1657,7 @@ function openChat(c, fromPop){
   $('welcome').classList.add('hidden'); $('chat').classList.remove('hidden'); $('app').classList.add('open');
   if(!fromPop && !history.state?.chat) history.pushState({chat:1},'');
   cancelReply(); cancelEdit(); $('emo').classList.add('hidden'); $('inp').value=''; autosize(); updSendIcon();
-  msgsAll=[]; msgLimit=80; peer=presence[o.phone]||null; $('msgs').innerHTML='';
+  msgsAll=[]; msgLimit=40; peer=presence[o.phone]||null; $('msgs').innerHTML='';
   $('cav').textContent=o.name[0]||'?'; $('cav').style.background=colorOf(o.phone);
   unsubPeer&&unsubPeer(); unsubPeer=isG(c)?null:onSnapshot(doc(db,'users',o.phone),s=>{ setPeerData(o.phone,s.exists()?s.data():null); peer=presence[o.phone]; renderHead(); renderList(); });
   subMsgs(); renderHead(); renderList();
@@ -1789,7 +1790,7 @@ $('msgs').addEventListener('pointermove',e=>{ if(mlpT && (Math.abs(e.clientX-mlp
 $('msgs').addEventListener('contextmenu',e=>{ const v=e.target.closest('[data-view]'); if(!v) return; e.preventDefault(); mlpClear(); if(!mlpFired) mlpOpen(v); });
 $('msgs').addEventListener('click',e=>{
   if(mlpFired && e.target.closest('[data-view]')){ mlpFired=false; e.preventDefault(); return; }
-  if(e.target.id==='moreb'){ msgLimit+=80; msgLimitGrew=true; subMsgs(); return; }
+  if(e.target.id==='moreb'){ msgLimit+=40; msgLimitGrew=true; subMsgs(); return; }
   const gt=e.target.closest('[data-goto]'); if(gt){ const el=$('msgs').querySelector(`.row[data-id="${gt.dataset.goto}"] .b`); if(el){ el.scrollIntoView({block:'center',behavior:'smooth'}); el.classList.add('flash'); setTimeout(()=>el.classList.remove('flash'),1300);} else toast('মেসেজটি পুরনো — "আরও পুরনো মেসেজ" চাপুন'); return; }
   if(e.target.closest('a')) return;
   const au=e.target.closest('[data-aud]'); if(au){ toggleAudio(au.dataset.aud); return; }
@@ -1841,7 +1842,7 @@ async function sendMessage(payload){
   try{
     await ensureChat();
     step='msg';
-    const m={from:me.phone,ts:ts_(),...payload};
+    const m={from:me.phone,ts:ts_(),expireAt:new Date(Date.now()+30*864e5),...payload};
     if(replyTo) m.replyTo={id:replyTo.id,from:replyTo.from,text:msgText(replyTo).slice(0,90)};
     cancelReply();
     const type=payload.type||'text'; const un={}; others(cur).forEach(p=>{ un['unread.'+p]=increment(1); });
@@ -2486,7 +2487,7 @@ async function logCall(ctx,result,dur){
   try{
     step='chat'; if(!knownChats.has(ctx.chatId)) await mkChat(ctx.chatId,ctx.participants,ctx.names);
     step='msg';
-    const m={from:me.phone,ts:ts_(),type:'call',callType:ctx.type,result,dur:dur||0};
+    const m={from:me.phone,ts:ts_(),expireAt:new Date(Date.now()+30*864e5),type:'call',callType:ctx.type,result,dur:dur||0};
     await addDoc(collection(db,'chats',ctx.chatId,'messages'),m);
     step='meta';
     await updateDoc(doc(db,'chats',ctx.chatId),{last:'',lastType:'call',lastTs:m.ts,lastFrom:me.phone,[`unread.${ctx.peerPhone}`]:increment(result==='ended'||result==='declined'||result==='busy'?0:1)});
